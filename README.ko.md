@@ -22,11 +22,17 @@ git 기록에는 무엇이 바뀌었는지만 남고, 누가 그렇게 정했는
 
 `you-decided`는 PC에 있는 Claude Code, Codex, Antigravity 기록을 읽어, 그 판단들을 당신이 실제로 한 말 그대로 AI가 한 말 옆에 남깁니다.
 
+스킬로 설치하고, 프로젝트에서 `/you-decided`를 입력하세요.
+
 ```bash
-npx github:keemgdeok/you-decided
+git clone https://github.com/keemgdeok/you-decided ~/.claude/skills/you-decided
 ```
 
-에이전트와 함께 만든 프로젝트 안에서 실행하세요. 몇 초면 끝나고, API 키도 토큰도 들지 않으며, 아무것도 PC 밖으로 나가지 않습니다. 당신의 숫자가 담긴, 공유해도 안전한 카드가 나옵니다. 위 카드처럼 인용까지 담으려면 [스킬을 설치](#전체-결정-로그-ai-원문-vs-내-원문-검증)하세요.
+설치하지 않고 예시부터 보려면 아래 명령을 실행하세요. 내 기록은 건드리지 않습니다.
+
+```bash
+npx github:keemgdeok/you-decided demo
+```
 
 | `git log`에 남는 것 | `you-decided`에 남는 것 |
 |---|---|
@@ -48,19 +54,7 @@ npx github:keemgdeok/you-decided
 | 숫자 | 어림짐작 | AI에게 말한 횟수, 멈춘 횟수, 거부한 횟수를 코드가 기록 이벤트에서 직접 셈 |
 | 결과 | 매번 다른 채팅 답변 | 매번 같은 리포트와 카드, 직접 고칠 수 있는 JSON |
 
-## 몇 초 만에 먼저 해 보기 (API 키·토큰 0원)
-
-```bash
-npx github:keemgdeok/you-decided          # 지금 있는 프로젝트
-npx github:keemgdeok/you-decided --all    # 모든 프로젝트
-npx github:keemgdeok/you-decided demo     # 지어낸 데이터로 만든 예시, 내 기록은 건드리지 않음
-```
-
-LLM 호출 없이 공유용으로 안전한 요약 카드(`quick-card.png`, 원문 발췌 제외)와 로컬 리포트(`quick-report.html`)를 만들어 줍니다. AI가 쓴 대략적인 코드 줄 수, 대화·중단·거부 횟수, 세션 파형, 실제로 막거나 멈춘 순간이 바로 나옵니다.
-
-## 전체 결정 로그 (AI 원문 vs 내 원문 검증)
-
-AI를 뒤집고 바로잡고 범위를 잘라낸 결정 원문까지 모두 뽑아 대조하려면 에이전트 스킬로 설치하세요.
+## 설치
 
 Claude Code:
 
@@ -74,7 +68,7 @@ Codex:
 git clone https://github.com/keemgdeok/you-decided ~/.codex/skills/you-decided
 ```
 
-그다음 프로젝트 안에서:
+그다음 에이전트와 함께 작업한 프로젝트 안에서:
 
 ```text
 /you-decided
@@ -86,7 +80,6 @@ Codex에서는 `$you-decided`를 입력합니다. Node 20 이상이 필요합니
 
 모두 프로젝트 안 `.you-decided/`에 생깁니다.
 
-- `quick-report.html` / `quick-card.png`: 스크립트를 바로 실행했을 때의 0토큰 즉시 요약 결과물(전체 리포트를 덮어쓰지 않으며, `quick-card.png`는 기본적으로 로그 원문을 뺌)
 - `report.html`: AI가 쓴 코드 줄 수를 넣은 헤드라인, 프로젝트 전체를 그린 파형(회색은 AI가 쓴 양, 아래 선은 내 메시지, 긴 선은 내 결정), 코드가 기록에서 바로 센 숫자(AI에게 말한 횟수, 멈춘 횟수, 거부한 실행 수), AI를 뒤집고 바로잡고 멈추고 이끈 횟수, 가장 분명했던 결정의 AI 원문과 내 원문, 유형별로 거를 수 있는 전체 결정 목록
 - `card.png`: 가장 분명했던 검증 결정을 담은 1200×630 카드(외부 공개 시 인용을 빼려면 `--share`로 `card-share.png` 생성). Chrome, Chromium, Edge 중 하나가 필요하고, 없으면 `card.html`이 생깁니다
 - `decisions.json`: 결정을 담은 JSON. 동의하지 않으면 고치고 다시 렌더하면 됩니다
@@ -106,7 +99,7 @@ Codex에서는 `$you-decided`를 입력합니다. Node 20 이상이 필요합니
 | Codex | Kubernetes PR | 같음 | 2.6분 | ChatGPT 요금제 | 8건 |
 
 줄 수는 기록에 남은 수정 내용에서 센 근삿값입니다(같은 세션의 전체 덮어쓰기는 바뀐 줄만 세고, 셸 heredoc 쓰기는 포함되지 않으며, Antigravity는 긴 도구 인자를 잘라 저장하므로 실제보다 적게 나옵니다).
-추출 단계만 따로 재면 에이전트 3종의 세션 약 65개를 2~3초에 읽고, 즉시 요약 모드는 헤드리스 Chrome으로 PNG 카드를 찍는 시간이 몇 초 추가됩니다.
+추출 단계만 따로 재면 에이전트 3종의 세션 약 65개를 2~3초에 읽고.
 Antigravity 안에서 스킬로 실행하는 것과 Windows, Linux는 아직 검증하지 않았습니다.
 
 ## 믿을 수 있는 이유
@@ -146,10 +139,10 @@ Antigravity 안에서 스킬로 실행하는 것과 Windows, Linux는 아직 검
 ## 자주 묻는 질문
 
 **내 결정을 왜 AI가 고르나요?**
-AI는 고르고 요약만 합니다. 인용과 근거는 코드가 검사하고, `decisions.json`은 직접 고칠 수 있습니다.
+진짜 결정과 지나가는 질문을 구별하려면 대화를 읽어야 하고, 키워드 규칙은 그 일을 잘 못합니다. 그래서 판단은 에이전트가 하고, 인용과 근거와 횟수처럼 확인할 수 있는 것은 코드가 검사합니다. 결정을 놓치거나 사소한 것을 고를 수도 있으니 "이건 빼줘"라고 말하거나 `decisions.json`을 고치세요.
 
 **기록이 너무 많아요.**
-한 번 실행에 새 순간을 최대 15쪽까지 읽고, 그만큼으로 리포트를 만든 뒤 남은 양을 알려 줍니다. 다음 실행이 거기서 이어갑니다.
+첫 실행은 최근 세션만 읽어 카드를 빨리 보여 줍니다. 그다음부터는 한 번에 새 순간을 최대 15쪽까지 읽고, 그만큼으로 리포트를 만든 뒤 남은 양을 알려 줍니다. 다음 실행이 거기서 이어갑니다.
 
 **프로젝트가 여러 개 든 폴더에서 실행했어요.**
 프로젝트 목록을 보여 주고 어느 것인지 묻습니다. 하나만 보려면 `/you-decided 이름`, 전부 보려면 `/you-decided all`을 입력하세요.

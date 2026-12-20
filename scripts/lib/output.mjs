@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { redact } from './text.mjs';
 import { ls, READERS } from './readers.mjs';
 import { check } from './check.mjs';
-import { renderHtml, renderCard, renderQuickHtml, renderQuickCard, formatQuickSummary, renderMarkdown } from './render.mjs';
+import { renderHtml, renderCard, renderMarkdown } from './render.mjs';
 
 export function browserCandidates(platform = process.platform, env = process.env) {
   if (platform === 'darwin') {
@@ -30,17 +30,6 @@ function screenshot(html, png) {
     if (r.status === 0 && fs.existsSync(png)) return png;
   }
   return null;
-}
-
-
-export function renderQuick(candidates, outDir, { lang, share = false, png = true } = {}) {
-  prepareOut(outDir);
-  const html = path.join(outDir, share ? 'quick-report-share.html' : 'quick-report.html');
-  fs.writeFileSync(html, renderQuickHtml(candidates, { lang, share }));
-  const card = path.join(outDir, share ? 'quick-card-share.html' : 'quick-card.html');
-  fs.writeFileSync(card, renderQuickCard(candidates, { lang, share }));
-  const image = png ? screenshot(card, card.replace(/\.html$/, '.png')) : null;
-  return { html, card: image ?? card, summary: formatQuickSummary(candidates, { lang }) };
 }
 
 
@@ -110,7 +99,7 @@ export function writeExtract(dir, c) {
 const PAGE = 24000;
 export function showNew(dir, { session, page = 1 } = {}) {
   const index = readJson(path.join(dir, 'index.json'), `No extracted logs in ${dir}. Run: you-decided extract`);
-  const todo = index.sessions.filter((e) => e.new_moments);
+  const todo = index.sessions.filter((e) => e.new_moments).reverse(); // newest first
   if (!session) {
     if (!todo.length) return 'Nothing new: every session is already in decisions.json. Run render.';
     const left = todo.reduce((n, e) => n + e.new_moments, 0);
@@ -125,7 +114,7 @@ export function showNew(dir, { session, page = 1 } = {}) {
     `## ${m.id}  ${m.ts}  ${m.kind}`,
     m.text && `USER: ${m.text}`,
     m.before && `BEFORE: ${m.before}`,
-    m.files.length && `FILES: ${m.files.join(', ')}`,
+    m.files.length && `FILES: ${m.files.slice(0, 10).join(', ')}${m.files.length > 10 ? ` (+${m.files.length - 10} more)` : ''}`,
     m.commits.length && `COMMITS: ${m.commits.join(' | ')}`,
   ].filter(Boolean).join('\n'));
   if (!blocks.length) return `# ${e.file}  ${s.agent}  project ${s.project}\n\nNothing new in this session (already covered in decisions.json).`;

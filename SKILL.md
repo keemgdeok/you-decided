@@ -31,7 +31,7 @@ node <this skill's folder>/scripts/you-decided.mjs show [same scope options]
 node <this skill's folder>/scripts/you-decided.mjs show --session FILE [--page N] [same scope options]
 ```
 
-The first lists the sessions with new moments. The second prints the new moments of one session, a page at a time.
+The first lists the sessions with new moments, newest first. The second prints the new moments of one session, a page at a time.
 
 If extract says the folder holds several projects, show the user its list, ask which one (or `all`), and stop there.
 
@@ -39,9 +39,29 @@ Read the pages yourself, in this conversation. Do not hand them to subagents: th
 
 Change `decisions.json` only with your file tools, in place: no copies or backups through the shell.
 
-Read at most 15 pages in one run. When you stop with pages left, finish steps 2 and 3 with what you read, then tell the user how many new moments are left and that running the skill again continues from there.
+**First run** (no `DIR/decisions.json` yet): the user is waiting to see what this is, so be quick. Read the newest sessions first, at most 4 pages in all, then do steps 2 and 3. If those pages hold no decision, keep reading until you find some, up to 15 pages.
+**Later runs**: read at most 15 pages.
+When you stop with pages left, finish steps 2 and 3 with what you read, then tell the user how many new moments are left and that running the skill again continues from there.
 
-Go through the sessions one at a time, project by project. Moments already judged are not shown. If `decisions.json` exists, read it with your file tool, keep its decisions and add the new ones.
+Go through the sessions one at a time, in the order listed, and the pages of a session in order. Moments already judged are not shown. If `decisions.json` exists, read it with your file tool, keep its decisions and add the new ones.
+
+### What counts as a decision
+
+This is your judgment, from reading the exchange; the script only checks facts. Ask: **without this message, would the work have gone another way?** Look at what the agent was about to do (`before`), what the user said, and what happened next (`files`, `commits`, the following moments).
+
+| Agent | User | Judge |
+|---|---|---|
+| "I'll cache sessions in memory" | "No, use Redis. We restart the pods all day" | Decision (override): refused the plan and gave a reason |
+| "Next I'd add an admin dashboard" | "Is a dashboard really what this API is for?" and the dashboard is dropped | Decision (scope): worded as a question, but it cut the work |
+| "Tests pass, 36 of 36" | "Shouldn't expired links return 410?" | Decision (correction or challenge) only if the work changed after it; otherwise a question |
+| "Method A or B?" | "No wait, what is B?" | Not a decision: "no" is only how the sentence starts |
+| "Shall I continue?" | "yes, double check please" | Not a decision, unless the step was risky (approval) |
+| any | the same standing instruction in every message ("keep it simple") | One decision at most, where it first changed something |
+
+- Judge the meaning, never the wording. A blunt "no" can be nothing, and a polite question can turn the project around.
+- Prefer the few that mattered over many that did not. If you would not bring it up when explaining the project to a colleague, leave it out.
+- If the user later reversed a decision, keep the final one, updating the earlier entry, and say so in `outcome`.
+- Do not flatter. If the agent chose and the user just agreed, it is the agent's decision.
 
 ## 2. Write `DIR/decisions.json`
 
@@ -73,7 +93,7 @@ Go through the sessions one at a time, project by project. Moments already judge
 ```
 
 Rules:
-- A decision is a choice the human made that changed the work: picked a direction, overrode the agent, cut or set scope, corrected or challenged the agent, approved a risky step, stopped or rejected an action. Plain questions, thanks and small talk are not decisions. Leave them out.
+- A decision is a choice the human made that changed the work: picked a direction, overrode the agent, cut or set scope, corrected or challenged the agent, approved a risky step, stopped or rejected an action. Plain questions, thanks and small talk are not.
 - `override`: the user chose against what the agent recommended. Use it only when `before` shows that recommendation, and copy that recommendation into `ai_quote`. A `choice` that passes over an option marked `(Recommended)` is an override: quote that option.
 - A `choice` is a decision when the answer changed the work. The label was the agent's wording, so say in `decided` that the user picked it.
 - Every decision except `stop` and `rejection` needs a `quote`: the user's own words from a cited moment, copied exactly (whitespace may differ), at least 8 characters long (or the entire message when shorter). No quote, no decision. `moments` and `evidence` must be JSON arrays, and `evidence` may only list files and commits from the cited moments. The render step rejects anything else.
@@ -101,4 +121,5 @@ To show the user a sample first, run `you-decided.mjs demo`.
 
 ## After
 
-Tell the user the report path, how many decisions per project, and what you left out. Do not paste their quotes anywhere outside the report.
+Tell the user the report path, how many decisions per project, and what you left out. After a first run, say how many moments are still unread and that running it again continues from there.
+Ask whether any decision is wrong or not worth keeping. If they name one, remove or fix it in `decisions.json` and render again; do not add it back on later runs. Do not paste their quotes anywhere outside the report.

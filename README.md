@@ -22,11 +22,17 @@ And it disappears: Claude Code [deletes its transcripts after 30 days](https://c
 
 `you-decided` reads your local Claude Code, Codex and Antigravity logs and keeps those calls, in your own words, next to what the AI said.
 
+Install it as a skill, then type `/you-decided` in a project:
+
 ```bash
-npx github:keemgdeok/you-decided
+git clone https://github.com/keemgdeok/you-decided ~/.claude/skills/you-decided
 ```
 
-Run it inside a project you built with an agent. A few seconds, no API key, 0 tokens, nothing leaves your machine. You get a card with your numbers, safe to share. For the quoted calls in the card above, [add the skill](#full-decision-log-verified-ai-vs-me-quotes).
+Or look at a sample first, without installing anything or touching your logs:
+
+```bash
+npx github:keemgdeok/you-decided demo
+```
 
 | What `git log` keeps | What `you-decided` keeps |
 |---|---|
@@ -48,19 +54,7 @@ You can paste a log into Claude and ask "what did I decide?". You'll get a plaus
 | Counts | Estimated | How many times you talked to the AI, stopped it and blocked it, counted by code from the log events |
 | Result | A chat reply, different every time | The same report and card every time, and a JSON file you can edit |
 
-## Try it in seconds (no API key, 0 tokens)
-
-```bash
-npx github:keemgdeok/you-decided          # the project you are in
-npx github:keemgdeok/you-decided --all    # every project
-npx github:keemgdeok/you-decided demo     # a sample report from made-up data, your logs untouched
-```
-
-With zero LLM calls, it generates a share-safe summary card (`quick-card.png`, without raw log excerpts) and a local report (`quick-report.html`): approximate lines the AI wrote, how many times you talked to, stopped or blocked it, a waveform of your sessions, and the tool calls you blocked or interrupted.
-
-## Full decision log (verified AI-vs-Me quotes)
-
-To also extract and verify every override, correction, challenge and scope call side by side with what the AI said, install it as an agent skill.
+## Install
 
 Claude Code:
 
@@ -74,7 +68,7 @@ Codex:
 git clone https://github.com/keemgdeok/you-decided ~/.codex/skills/you-decided
 ```
 
-Then, inside a project:
+Then, inside a project you worked on with an agent:
 
 ```text
 /you-decided
@@ -86,7 +80,6 @@ On Codex, type `$you-decided`. Node 20 or newer is required.
 
 Everything lands in `.you-decided/` in your project:
 
-- `quick-report.html` / `quick-card.png`: instant 0-token summary from running `you-decided` directly (does not overwrite a full report; `quick-card.png` omits raw log excerpts by default).
 - `report.html`: a headline with the number of lines the AI wrote, a waveform of the whole project (gray for what the AI wrote, ticks for your messages, tall ticks for your decisions), a line counted straight from the logs by code (how many times you talked to the AI, stopped it and blocked it), how many times you overrode, corrected, stopped or steered the AI, the clearest call quoted side by side, and every decision in a list you can filter by type.
 - `card.png`: a 1200×630 card with the clearest verified call (use `--share` for `card-share.png` without quotes before posting publicly). It needs Chrome, Chromium or Edge; without one you get `card.html`.
 - `decisions.json`: the decisions as plain JSON. Edit it and render again if you disagree.
@@ -106,7 +99,7 @@ The author's own logs, on macOS:
 | Codex | Kubernetes PRs | same | 2.6 min | ChatGPT plan | 8 |
 
 Line counts are approximate: they come from edits recorded in the logs (rewrites in the same session count changed lines; shell heredoc writes are not counted; Antigravity cuts long tool arguments, so its count is a floor).
-Extract alone reads ~65 sessions from three agents in about 2–3 seconds; quick mode adds a few seconds when headless Chrome renders the PNG card.
+Extract alone reads ~65 sessions from three agents in about 2–3 seconds.
 Running it as a skill inside Antigravity, and on Windows or Linux, is not tested yet.
 
 ## Why you can trust it
@@ -146,10 +139,10 @@ Each rule has a test.
 ## FAQ
 
 **Why let an AI pick my decisions?**
-It only picks and summarizes. The quotes and evidence are checked by code, and `decisions.json` is yours to edit.
+Telling a real decision from a passing question takes reading the conversation, and keyword rules are bad at that. So the agent judges, and code checks what can be checked: quotes, evidence and counts. It can still miss a decision or pick a minor one. Tell it "drop that one", or edit `decisions.json`.
 
 **My history is huge.**
-One run reads up to 15 pages of new moments, renders what it has, and tells you how many are left. The next run continues from there.
+The first run reads only your newest sessions, so you see a card soon. Later runs read up to 15 pages of new moments each. Every run renders what it has, and tells you how many are left. The next run continues from there.
 
 **I ran it in a folder with several projects.**
 It lists them and asks which one. Use `/you-decided NAME` for one, or `/you-decided all` for everything.

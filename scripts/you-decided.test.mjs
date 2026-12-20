@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extract, check, renderHtml, redact, writeExtract, readExtract, render, renderCard, shellEffects, showNew, keepOutOfGit, changedLines, browserCandidates, detectLang, renderQuickHtml, renderQuickCard, formatQuickSummary, renderQuick, renderMarkdown, parseArgs, prepareOut } from './you-decided.mjs';
+import { extract, check, renderHtml, redact, writeExtract, readExtract, render, renderCard, shellEffects, showNew, keepOutOfGit, changedLines, browserCandidates, renderMarkdown, parseArgs, prepareOut } from './you-decided.mjs';
 
 const put = (file, rows) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); };
 const ts = '2026-12-01T10:00:00Z';
@@ -292,42 +292,6 @@ test('browserCandidates includes Windows, macOS and Linux paths', () => {
   assert.ok(browserCandidates('linux').includes('google-chrome-stable'));
 });
 
-test('quick mode: instant 0-token report, card, terminal summary, share mode, and non-destructive output', () => {
-  const c = extract(fixture());
-  assert.equal(detectLang(extract(fixture(), { agents: ['codex'] })), 'en');
-  assert.equal(detectLang(extract(fixture(), { agents: ['claude'] })), 'ko');
-  const html = renderQuickHtml(c, { lang: 'en' });
-  const card = renderQuickCard(c, { lang: 'en' });
-  assert.ok(html.includes('I kept the wheel') && html.includes('Delete build folder'), 'quick report highlights blocked tool call');
-  assert.ok(html.includes('Stops &amp; blocks'), 'multiple interventions still show Stops & blocks list');
-  const singleIv = extract(fixture(), { agents: ['claude'] });
-  assert.ok(!renderQuickHtml(singleIv, { lang: 'en' }).includes('Stops &amp; blocks'), 'single intervention is not duplicated below the hero box');
-  assert.ok(renderQuickHtml(singleIv, { lang: 'en', share: true }).includes('Stops &amp; blocks'), 'share mode keeps Stops & blocks list since hero shows activity breakdown');
-  assert.ok(html.includes('<figure class="wave">') && !/(src|href)=["']?https?:/.test(html), 'waveform present, no external requests');
-  assert.ok(card.includes('1200px') && card.includes('3 sessions'), 'quick card renders 1200x630 with factual stats');
-  assert.ok(!card.includes('Delete build folder') && card.includes('Activity breakdown'), 'the quick card is made for posting, so it never carries raw log text');
-  const sharedHtml = renderQuickHtml(c, { lang: 'en', share: true });
-  const sharedCard = renderQuickCard(c, { lang: 'en', share: true });
-  assert.ok(!sharedHtml.includes('Delete build folder') && !sharedCard.includes('Delete build folder'), 'share quick mode hides tool commands and quotes');
-  assert.ok(sharedCard.includes('Activity breakdown'), 'share quick card falls back to safe activity breakdown');
-  assert.match(formatQuickSummary(c, { lang: 'ko' }), /방향은 내가 잡았다/);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-quick-'));
-  prepareOut(dir);
-  fs.writeFileSync(path.join(dir, 'report.html'), 'FULL REPORT');
-  const out = renderQuick(c, dir, { png: false });
-  assert.ok(fs.existsSync(out.html) && out.html.endsWith('quick-report.html'));
-  assert.ok(fs.existsSync(out.card) && out.card.endsWith('quick-card.html'));
-  assert.equal(fs.readFileSync(path.join(dir, 'report.html'), 'utf8'), 'FULL REPORT', 'quick mode never overwrites full report.html');
-  // Session with no rejects or interrupts falls back cleanly to activity breakdown
-  const quietHome = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-quiet-'));
-  put(path.join(quietHome, '.claude/projects/p1/s-quiet.jsonl'), [
-    u('add health check'),
-    ai([{ type: 'text', text: 'Done.' }, { type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/x/app/health.js', content: 'export const ok = true;\n' } }]),
-  ]);
-  const quiet = extract(quietHome, { agents: ['claude'] });
-  assert.ok(renderQuickCard(quiet, { lang: 'en' }).includes('Activity breakdown'));
-});
-
 test('markdown export: clean GFM table, key decisions, pipe escaping, and share redaction', () => {
   const c = extract(fixture(), { agents: ['claude'] });
   const d = {
@@ -363,25 +327,6 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
   const outShare = render(demo, dir, { png: false, md: true, share: true });
   assert.ok(outShare.markdown?.endsWith('decisions-share.md') && fs.existsSync(outShare.markdown));
   assert.ok(!fs.readFileSync(outShare.markdown, 'utf8').includes('src/ratelimit.py'));
-});
-
-test('parseArgs: defaults to quick, parses flags, help, and validates bad inputs', () => {
-  assert.equal(parseArgs([]).cmd, 'quick');
-  const q = parseArgs(['--all', '--no-open', '--lang', 'ko', '--share']);
-  assert.equal(q.cmd, 'quick');
-  assert.equal(q.all, true);
-  assert.equal(q.open, false);
-  assert.equal(q.lang, 'ko');
-  assert.equal(q.share, true);
-  assert.equal(parseArgs(['--help']).cmd, 'help');
-  assert.equal(parseArgs(['-h']).cmd, 'help');
-  const r = parseArgs(['render', '--md', '--share']);
-  assert.equal(r.cmd, 'render');
-  assert.equal(r.md, true);
-  assert.equal(r.share, true);
-  assert.throws(() => parseArgs(['unknown-cmd']), /unknown command/);
-  assert.throws(() => parseArgs(['--lang', 'fr']), /unknown lang/);
-  assert.throws(() => parseArgs(['show', '--page', '0']), /positive integer/);
 });
 
 test('readability invariants: WCAG contrast ratios, mobile overflow guards, and keyboard focus styles', () => {
@@ -483,21 +428,6 @@ test('check: quotes must be long enough to mean something, and fields must have 
   assert.match(one({ type: 'direction', quote: 'SQLite로 해', evidence: 'src/cache.py' }), /"evidence" must be a list/);
   assert.match(check({ projects: [{ name: 'app', decisions: 'oops' }] }, c).join('\n'), /decisions must be a list/);
   assert.match(check({ projects: ['oops'] }, c).join('\n'), /projects\[0\] must be an object/);
-});
-
-test('quick output: Korean summary reads as one sentence, card excerpt drops markdown', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-q2-'));
-  put(path.join(home, '.claude/projects/p1/s.jsonl'), [
-    u('캐시 추가해'),
-    ai([{ type: 'text', text: '## Plan\n**Step one**: add `redis` --- then ship' }, { type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/x/app/a.js', content: 'a\n' } }]),
-    u([{ type: 'text', text: '[Request interrupted by user]' }]),
-  ]);
-  const c = extract(home, { agents: ['claude'] });
-  assert.equal(formatQuickSummary(c, { lang: 'ko' }).split('\n')[0], '코드 1줄은 AI가 썼고, 방향은 내가 잡았다.');
-  assert.equal(formatQuickSummary(c, { lang: 'en' }).split('\n')[0], 'The AI wrote 1 line. I kept the wheel.');
-  const html = renderQuickHtml(c, { lang: 'en' });
-  const hero = html.match(/<div class="vs">[\s\S]*?<\/div><\/div>/)[0];
-  assert.ok(hero.includes('Plan Step one: add redis then ship') && !hero.includes('**') && !hero.includes('##') && !hero.includes('---') && !hero.includes('`'), 'the hero excerpt is plain text');
 });
 
 test('line counts: rewriting a file the agent already wrote counts only the changed lines', () => {
@@ -643,10 +573,44 @@ test('Claude: an answer to a question the agent asked is a choice, with the opti
   assert.deepEqual(check({ projects: [{ name: 'app', decisions: [{ topic: 'store', type: 'override', decided: 'SQLite', quote: 'SQLite', ai_quote: 'Redis (Recommended)', moments: [ms[0].id] }] }] }, c), []);
 });
 
-test('both cards say where the tool lives, so a shared card leads back to it', () => {
+test('the card says where the tool lives, so a shared card leads back to it', () => {
   const c = extract(fixture());
   const { homepage } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const shown = homepage.replace('https://', '');
   assert.equal(shown, 'github.com/keemgdeok/you-decided');
-  for (const card of [renderCard({ projects: [] }, c, { share: true }), renderQuickCard(c)]) assert.ok(card.includes(`<span class="mono">${shown}</span>`));
+  assert.ok(renderCard({ projects: [] }, c, { share: true }).includes(`<span class="mono">${shown}</span>`));
+});
+
+test('parseArgs: no command shows the help, flags are parsed, bad input is refused', () => {
+  assert.equal(parseArgs([]).cmd, 'help');
+  assert.equal(parseArgs(['--help']).cmd, 'help');
+  assert.equal(parseArgs(['render', '-h']).cmd, 'help');
+  const e = parseArgs(['extract', '--all', '--agent', 'claude,codex']);
+  assert.equal(e.all, true);
+  assert.deepEqual(e.agents, ['claude', 'codex']);
+  const r = parseArgs(['render', '--md', '--share', '--no-open']);
+  assert.deepEqual([r.cmd, r.md, r.share, r.open], ['render', true, true, false]);
+  assert.throws(() => parseArgs(['quick']), /unknown command/);
+  assert.throws(() => parseArgs(['--all']), /unknown command/);
+  assert.throws(() => parseArgs(['show', '--page', '0']), /positive integer/);
+});
+
+test('show lists the newest sessions first, so a short first run covers recent work', () => {
+  const { out } = twoSessions();
+  fs.rmSync(path.join(out, 'decisions.json'));
+  const files = showNew(out).match(/sessions\/\S+/g);
+  assert.deepEqual(files, ['sessions/claude-bbbbbbbb-2.json', 'sessions/claude-aaaaaaaa-1.json']);
+});
+
+test('show prints the first files a message led to and counts the rest, so pages hold conversation', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-files-'));
+  put(path.join(home, '.claude/projects/p/s.jsonl'), [
+    u('split the module in two please'),
+    ai(Array.from({ length: 12 }, (_, i) => ({ type: 'tool_use', id: `w${i}`, name: 'Write', input: { file_path: `/x/app/f${i}.js`, content: 'a\n' } }))),
+  ]);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-files-out-'));
+  const file = writeExtract(out, extract(home)).sessions[0].file;
+  const shown = showNew(out, { session: file });
+  assert.match(shown, /^FILES: f0\.js, .*f9\.js \(\+2 more\)$/m);
+  assert.equal(readExtract(out).sessions[0].moments[0].files.length, 12, 'the session file keeps all of them');
 });
