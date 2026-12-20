@@ -149,12 +149,12 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(!html.includes('<script>alert') && html.includes('&lt;script&gt;'), 'escaped');
   const ticked = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: 'drop `<b>ops</b>`' }] }] }, c);
   assert.ok(ticked.includes('<code class="i">&lt;b&gt;ops&lt;/b&gt;</code>'), 'backticks become escaped inline code');
-  assert.ok(html.includes('판단은 내가 했다') && html.includes('>뒤집음</span>'), 'labels follow lang');
+  assert.ok(html.includes('<span>내가 내린 결정 1개</span>') && html.includes('>뒤집음</span>'), 'labels follow lang');
   assert.ok(html.includes('<details>'), 'every decision is a row');
-  assert.ok(html.includes('코드 2줄은 AI가 썼고') && html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the headline counts the lines the agent wrote and the waveform is drawn');
+  assert.ok(html.includes('<span>AI가 쓴 코드 2줄</span>') && html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the headline counts the lines the agent wrote and the waveform is drawn');
   for (const page of [html, renderCard(d, c, { share: true })]) {
     const stats = [...page.matchAll(/<span class="n">(\d+)<\/span><span class="w">([^<]+)/g)].map((m) => `${m[2]} ${m[1]}`);
-    assert.deepEqual(stats.slice(0, 3), ['메시지 3', '거부 1', '결정 1'], 'messages and blocks are counted from the logs, also on the share card');
+    assert.deepEqual(stats, ['메시지 3', '거부 1'], 'messages and blocks are counted from the logs, also on the share card');
   }
   assert.match(html, /<div class="vs"><div class="box">[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
   const card = renderCard(d, c);
@@ -319,7 +319,7 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
     }],
   };
   const md = renderMarkdown(d, c);
-  assert.ok(md.includes('# You Decided') && md.includes('> **The AI wrote 2 lines, I made the calls**'));
+  assert.ok(md.includes('# You Decided') && md.includes('> **AI wrote 2 lines, I made 1 decision**'));
   assert.ok(md.includes('### Key Decisions') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
   assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
   assert.ok(md.includes('1 decision, 2 quotes checked against the logs') && md.includes('- **Override**: 1\n'));
@@ -647,8 +647,8 @@ test('an opened decision reads like the featured one: AI, me, outcome', () => {
 
 test('a line count from Antigravity is shown as a floor', () => {
   const d = { lang: 'en', projects: [] };
-  assert.match(renderHtml(d, extract(fixture(), { agents: ['antigravity'] })), /The AI wrote \d+\+ lines/);
-  assert.match(renderHtml(d, extract(fixture(), { agents: ['claude'] })), /The AI wrote 2 lines/);
+  assert.match(renderHtml(d, extract(fixture(), { agents: ['antigravity'] })), />AI wrote \d+\+ lines</);
+  assert.match(renderHtml(d, extract(fixture(), { agents: ['claude'] })), />AI wrote 2 lines</);
 });
 
 test('the card shows kinds as parts of the decision count, not as more totals', () => {
@@ -656,10 +656,10 @@ test('the card shows kinds as parts of the decision count, not as more totals', 
   const m = c.sessions[0].moments[0];
   const dec = (type) => ({ topic: 't', type, decided: 'x', quote: m.text, ai_quote: m.before, moments: [m.id] });
   const d = { lang: 'ko', projects: [{ name: 'app', decisions: [dec('override'), dec('direction'), dec('direction')] }] };
-  assert.match(renderCard(d, c), /<span class="n">3<\/span><span class="w">결정<small>뒤집음 1, 방향 2<\/small><\/span>/);
-  assert.ok(!renderHtml(d, c).includes('<small>'), 'the report has filters for that');
+  assert.match(renderCard(d, c), /<span>내가 내린 결정 3개<\/span><\/p><p class="kinds">뒤집음 1, 방향 2<\/p>/);
+  assert.ok(!renderHtml(d, c).includes('<p class="kinds">'), 'the report has filters for that');
   const many = { lang: 'en', projects: [{ name: 'app', decisions: ['override', 'stop', 'correction', 'challenge', 'scope'].map(dec) }] };
-  assert.ok(renderCard(many, c).includes('<small>1 override, 1 correction, 1 challenge …</small>'), 'stops have their own row, and a cut list says so');
+  assert.ok(renderCard(many, c).includes('<p class="kinds">1 override, 1 correction, 1 challenge …</p>'), 'stops have their own row, and a cut list says so');
 });
 
 test('no page joins its labels with middle dots', () => {

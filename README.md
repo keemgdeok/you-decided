@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 A skill for Claude Code and Codex that reads your past agent sessions and lists the decisions you made, with quotes from the logs.
 
-<img src="docs/demo.png" width="760" alt="Sample card. The AI wrote 9,893 lines, I made the calls. AI: The simplest option is a per-IP limit with an in-memory counter. Me: Limit per API key, not per IP. Outcome: Limiter keyed by API key.">
+<img src="docs/demo.png" width="760" alt="Sample card. AI wrote 9,893 lines, I made 7 decisions. AI: The simplest option is a per-IP limit with an in-memory counter. Me: Limit per API key, not per IP. Outcome: Limiter keyed by API key.">
 
 Git records that the limiter is keyed by API key. It doesn't record that the agent suggested per-IP and you said no. That exchange is only in the session log, and Claude Code [deletes those after 30 days](https://code.claude.com/docs/en/data-usage) by default.
 
