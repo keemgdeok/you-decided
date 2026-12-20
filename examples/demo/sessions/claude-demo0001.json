@@ -1,0 +1,563 @@
+{
+ "agent": "claude",
+ "session": "demo0001-sample",
+ "cwd": "~/code/shortlink-api",
+ "project": "shortlink-api",
+ "started": "2026-11-03T09:12:00Z",
+ "moments": [
+  {
+   "id": "cdemo0001-1",
+   "ts": "2026-11-03T09:12:00Z",
+   "kind": "prompt",
+   "text": "Add rate limiting to POST /shorten. Limit per API key, not per IP. Most of our users sit behind one corporate NAT.",
+   "before": "I can add rate limiting next. The simplest option is a per-IP limit with an in-memory counter.",
+   "files": [
+    "src/ratelimit.py",
+    "src/api.py"
+   ],
+   "commits": [],
+   "ai_chars": 1500,
+   "ai_lines": 279
+  },
+  {
+   "id": "cdemo0001-1f1",
+   "ts": "2026-11-03T09:14:42.857Z",
+   "kind": "prompt",
+   "text": "keep going",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 9458,
+   "ai_lines": 168
+  },
+  {
+   "id": "cdemo0001-1f2",
+   "ts": "2026-11-03T09:17:25.714Z",
+   "kind": "prompt",
+   "text": "keep going",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 9600,
+   "ai_lines": 317
+  },
+  {
+   "id": "cdemo0001-1f3",
+   "ts": "2026-11-03T09:20:08.571Z",
+   "kind": "prompt",
+   "text": "commit this",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 5388,
+   "ai_lines": 187
+  },
+  {
+   "id": "cdemo0001-1f4",
+   "ts": "2026-11-03T09:22:51.428Z",
+   "kind": "prompt",
+   "text": "rename it to match the rest",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 2754,
+   "ai_lines": 317
+  },
+  {
+   "id": "cdemo0001-1f5",
+   "ts": "2026-11-03T09:25:34.285Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 13304,
+   "ai_lines": 82
+  },
+  {
+   "id": "cdemo0001-1f6",
+   "ts": "2026-11-03T09:28:17.142Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 11639,
+   "ai_lines": 300
+  },
+  {
+   "id": "cdemo0001-2",
+   "ts": "2026-11-03T09:31:00Z",
+   "kind": "prompt",
+   "text": "Are you sure an in-memory counter works? We run 4 replicas behind the load balancer.",
+   "before": "Done. I added a token bucket keyed by API key, stored in an in-memory dict.",
+   "files": [
+    "src/ratelimit.py",
+    "docker-compose.yml"
+   ],
+   "commits": [
+    "Move rate limit counters to Redis"
+   ],
+   "ai_chars": 6697,
+   "ai_lines": 277
+  },
+  {
+   "id": "cdemo0001-2f1",
+   "ts": "2026-11-03T09:34:26.666Z",
+   "kind": "prompt",
+   "text": "add a test for that",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 13720,
+   "ai_lines": 170
+  },
+  {
+   "id": "cdemo0001-2f2",
+   "ts": "2026-11-03T09:37:53.333Z",
+   "kind": "prompt",
+   "text": "show me the diff",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 457,
+   "ai_lines": 0
+  },
+  {
+   "id": "cdemo0001-2f3",
+   "ts": "2026-11-03T09:41:20Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 9803,
+   "ai_lines": 336
+  },
+  {
+   "id": "cdemo0001-2f4",
+   "ts": "2026-11-03T09:44:46.666Z",
+   "kind": "prompt",
+   "text": "run the tests",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 5829,
+   "ai_lines": 265
+  },
+  {
+   "id": "cdemo0001-2f5",
+   "ts": "2026-11-03T09:48:13.333Z",
+   "kind": "prompt",
+   "text": "what does the error say?",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 4701,
+   "ai_lines": 412
+  },
+  {
+   "id": "cdemo0001-2f6",
+   "ts": "2026-11-03T09:51:40Z",
+   "kind": "prompt",
+   "text": "add a test for that",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 406,
+   "ai_lines": 0
+  },
+  {
+   "id": "cdemo0001-2f7",
+   "ts": "2026-11-03T09:55:06.666Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 9208,
+   "ai_lines": 100
+  },
+  {
+   "id": "cdemo0001-2f8",
+   "ts": "2026-11-03T09:58:33.333Z",
+   "kind": "prompt",
+   "text": "show me the diff",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 7102,
+   "ai_lines": 208
+  },
+  {
+   "id": "cdemo0001-3",
+   "ts": "2026-11-03T10:02:00Z",
+   "kind": "prompt",
+   "text": "Skip the admin dashboard for now. Just log every 429 with the key id.",
+   "before": "Next I can build an admin dashboard that shows which keys hit the limit, with charts per hour.",
+   "files": [
+    "src/ratelimit.py"
+   ],
+   "commits": [],
+   "ai_chars": 4493,
+   "ai_lines": 178
+  },
+  {
+   "id": "cdemo0001-3f1",
+   "ts": "2026-11-03T10:04:15Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 8410,
+   "ai_lines": 392
+  },
+  {
+   "id": "cdemo0001-3f2",
+   "ts": "2026-11-03T10:06:30Z",
+   "kind": "prompt",
+   "text": "rename it to match the rest",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 9227,
+   "ai_lines": 242
+  },
+  {
+   "id": "cdemo0001-3f3",
+   "ts": "2026-11-03T10:08:45Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 7554,
+   "ai_lines": 327
+  },
+  {
+   "id": "cdemo0001-3f4",
+   "ts": "2026-11-03T10:11:00Z",
+   "kind": "prompt",
+   "text": "ok, next",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 6908,
+   "ai_lines": 169
+  },
+  {
+   "id": "cdemo0001-3f5",
+   "ts": "2026-11-03T10:13:15Z",
+   "kind": "prompt",
+   "text": "keep going",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14286,
+   "ai_lines": 77
+  },
+  {
+   "id": "cdemo0001-3f6",
+   "ts": "2026-11-03T10:15:30Z",
+   "kind": "prompt",
+   "text": "run the tests",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 7695,
+   "ai_lines": 95
+  },
+  {
+   "id": "cdemo0001-3f7",
+   "ts": "2026-11-03T10:17:45Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 332,
+   "ai_lines": 0
+  },
+  {
+   "id": "cdemo0001-4",
+   "ts": "2026-11-03T10:20:00Z",
+   "kind": "reject",
+   "text": "",
+   "before": "Rejected → Bash: Run the new migration against the production database",
+   "files": [],
+   "commits": [],
+   "ai_chars": 7191,
+   "ai_lines": 78
+  },
+  {
+   "id": "cdemo0001-4f1",
+   "ts": "2026-11-03T10:20:34.285Z",
+   "kind": "prompt",
+   "text": "looks good, continue",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14906,
+   "ai_lines": 402
+  },
+  {
+   "id": "cdemo0001-4f2",
+   "ts": "2026-11-03T10:21:08.571Z",
+   "kind": "prompt",
+   "text": "commit this",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14709,
+   "ai_lines": 350
+  },
+  {
+   "id": "cdemo0001-4f3",
+   "ts": "2026-11-03T10:21:42.857Z",
+   "kind": "prompt",
+   "text": "run the tests",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 5476,
+   "ai_lines": 62
+  },
+  {
+   "id": "cdemo0001-4f4",
+   "ts": "2026-11-03T10:22:17.142Z",
+   "kind": "prompt",
+   "text": "rename it to match the rest",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 339,
+   "ai_lines": 0
+  },
+  {
+   "id": "cdemo0001-4f5",
+   "ts": "2026-11-03T10:22:51.428Z",
+   "kind": "prompt",
+   "text": "what does the error say?",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 11625,
+   "ai_lines": 130
+  },
+  {
+   "id": "cdemo0001-4f6",
+   "ts": "2026-11-03T10:23:25.714Z",
+   "kind": "prompt",
+   "text": "show me the diff",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 7235,
+   "ai_lines": 406
+  },
+  {
+   "id": "cdemo0001-5",
+   "ts": "2026-11-03T10:24:00Z",
+   "kind": "prompt",
+   "text": "No, Retry-After must be in seconds, not a timestamp. Clients already parse it as an integer.",
+   "before": "429 responses now include Retry-After: 2026-11-03T10:24:05Z.",
+   "files": [
+    "src/api.py",
+    "tests/test_ratelimit.py"
+   ],
+   "commits": [],
+   "ai_chars": 2565,
+   "ai_lines": 167
+  },
+  {
+   "id": "cdemo0001-5f1",
+   "ts": "2026-11-03T10:26:50Z",
+   "kind": "prompt",
+   "text": "rename it to match the rest",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14910,
+   "ai_lines": 39
+  },
+  {
+   "id": "cdemo0001-5f2",
+   "ts": "2026-11-03T10:29:40Z",
+   "kind": "prompt",
+   "text": "looks good, continue",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 15562,
+   "ai_lines": 267
+  },
+  {
+   "id": "cdemo0001-5f3",
+   "ts": "2026-11-03T10:32:30Z",
+   "kind": "prompt",
+   "text": "show me the diff",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 5119,
+   "ai_lines": 118
+  },
+  {
+   "id": "cdemo0001-5f4",
+   "ts": "2026-11-03T10:35:20Z",
+   "kind": "prompt",
+   "text": "run the tests",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 12772,
+   "ai_lines": 324
+  },
+  {
+   "id": "cdemo0001-5f5",
+   "ts": "2026-11-03T10:38:10Z",
+   "kind": "prompt",
+   "text": "what does the error say?",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 2458,
+   "ai_lines": 76
+  },
+  {
+   "id": "cdemo0001-6",
+   "ts": "2026-11-03T10:41:00Z",
+   "kind": "interrupt",
+   "text": "",
+   "before": "While I am here, I will refactor the URL encoder to base62 and rewrite the existing 2.1M links.",
+   "files": [],
+   "commits": [],
+   "ai_chars": 9771,
+   "ai_lines": 74
+  },
+  {
+   "id": "cdemo0001-6f1",
+   "ts": "2026-11-03T10:41:15Z",
+   "kind": "prompt",
+   "text": "run the tests",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14364,
+   "ai_lines": 392
+  },
+  {
+   "id": "cdemo0001-6f2",
+   "ts": "2026-11-03T10:41:30Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 12708,
+   "ai_lines": 206
+  },
+  {
+   "id": "cdemo0001-6f3",
+   "ts": "2026-11-03T10:41:45Z",
+   "kind": "prompt",
+   "text": "keep going",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14351,
+   "ai_lines": 197
+  },
+  {
+   "id": "cdemo0001-6f4",
+   "ts": "2026-11-03T10:42:00Z",
+   "kind": "prompt",
+   "text": "what does the error say?",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 14418,
+   "ai_lines": 265
+  },
+  {
+   "id": "cdemo0001-6f5",
+   "ts": "2026-11-03T10:42:15Z",
+   "kind": "prompt",
+   "text": "rename it to match the rest",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 12288,
+   "ai_lines": 171
+  },
+  {
+   "id": "cdemo0001-6f6",
+   "ts": "2026-11-03T10:42:30Z",
+   "kind": "prompt",
+   "text": "what does the error say?",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 4781,
+   "ai_lines": 161
+  },
+  {
+   "id": "cdemo0001-6f7",
+   "ts": "2026-11-03T10:42:45Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 10854,
+   "ai_lines": 396
+  },
+  {
+   "id": "cdemo0001-7",
+   "ts": "2026-11-03T10:43:00Z",
+   "kind": "prompt",
+   "text": "Looks good. Commit and open a PR.",
+   "before": "All 38 tests pass. Rate limiting is per API key, stored in Redis, and 429s are logged.",
+   "files": [],
+   "commits": [
+    "Add per-key rate limiting to POST /shorten"
+   ],
+   "ai_chars": 9765,
+   "ai_lines": 92
+  },
+  {
+   "id": "cdemo0001-7f1",
+   "ts": "2026-11-03T10:48:00Z",
+   "kind": "prompt",
+   "text": "looks good, continue",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 8964,
+   "ai_lines": 264
+  },
+  {
+   "id": "cdemo0001-7f2",
+   "ts": "2026-11-03T10:53:00Z",
+   "kind": "prompt",
+   "text": "check the logs",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 8749,
+   "ai_lines": 109
+  },
+  {
+   "id": "cdemo0001-7f3",
+   "ts": "2026-11-03T10:58:00Z",
+   "kind": "prompt",
+   "text": "looks good, continue",
+   "before": "",
+   "files": [],
+   "commits": [],
+   "ai_chars": 11277,
+   "ai_lines": 249
+  }
+ ]
+}

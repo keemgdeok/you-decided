@@ -1,0 +1,102 @@
+---
+name: you-decided
+description: Build a log of what the human engineer decided and owned while working with coding agents (Claude Code, Codex, Antigravity), per project and feature, from local session logs, as a fixed-layout HTML report. Use when the user asks what they decided, for a decision log, for evidence of their own judgment for a portfolio, review or PR, for a work journal from agent sessions, or says "who decided".
+allowed-tools: Bash(node *you-decided.mjs *), Read(./.you-decided/**), Write(./.you-decided/**), Edit(./.you-decided/**), Read(~/.you-decided/**), Write(~/.you-decided/**), Edit(~/.you-decided/**)
+---
+
+# you-decided
+
+You turn the user's agent logs into a decision log. The script gathers the moments; you judge which are decisions; the script checks your work and draws the report. Never write HTML yourself.
+
+Run all three steps without asking the user anything. By default the log covers the project the user is working in (the current folder's git repo), across every agent that touched it.
+If the user gave arguments: `all` means every project (`--all`), a name means those projects (`--project NAME`), a date means `--since YYYY-MM-DD`.
+
+## 1. Extract
+
+Run it from the user's project folder:
+
+```bash
+node <this skill's folder>/scripts/you-decided.mjs extract [--all | --project NAME] [--since YYYY-MM-DD] [--agent claude,codex,antigravity]
+```
+
+It prints its working folder `DIR` (default `.you-decided/` in the project; every output folder gets a `.gitignore` of `*`, and non-empty folders not created by `you-decided` are refused, so git ignores the folder and existing files are never touched). Write only inside `DIR`. If writing there fails, stop and tell the user; never write the results anywhere else. It writes `DIR/index.json` and one file per session in `DIR/sessions/`.
+Pass the same scope options to `render`, or pass `--out DIR` to both.
+The index lists each session's `file`, `agent`, `project`, dates, number of `moments`, size in `chars`, `done_until` (time of the last moment `decisions.json` cites, or null) and `new_moments` (how many came after it).
+Each session file has `moments`: `id`, `ts`, `kind` (prompt, interrupt, reject), `text` (the user's words), `before` (what the agent said or tried just before), `files` and `commits` (what changed right after).
+
+Then read what is new, using only this script; do not read the files with other shell commands (cat, grep, node -e), since those stop to ask the user for permission:
+
+```bash
+node <this skill's folder>/scripts/you-decided.mjs show [same scope options]
+node <this skill's folder>/scripts/you-decided.mjs show --session FILE [--page N] [same scope options]
+```
+
+The first lists the sessions with new moments. The second prints the new moments of one session, a page at a time.
+
+If extract says the folder holds several projects, show the user its list, ask which one (or `all`), and stop there.
+
+Read the pages yourself, in this conversation. Do not hand them to subagents: they do not get this skill's permissions and stop to ask for each command. Run one `show` command at a time, never a shell loop over sessions.
+
+Change `decisions.json` only with your file tools, in place: no copies or backups through the shell.
+
+Read at most 15 pages in one run. When you stop with pages left, finish steps 2 and 3 with what you read, then tell the user how many new moments are left and that running the skill again continues from there.
+
+Go through the sessions one at a time, project by project. Moments already judged are not shown. If `decisions.json` exists, read it with your file tool, keep its decisions and add the new ones.
+
+## 2. Write `DIR/decisions.json`
+
+```json
+{
+  "lang": "ko | en: the language the user writes in; labels and your text both use it",
+  "reviewed": ["for each session you read, the `last moment on this page` id of the last page you read, so the next run skips them even where you found no decision"],
+  "projects": [{
+    "name": "project name a reader would recognize",
+    "summary": "what the project is, one sentence",
+    "decisions": [{
+      "topic": "the feature or area, a few words",
+      "type": "direction | override | scope | correction | challenge | approval | stop | rejection",
+      "ai_proposed": "what the agent proposed or was doing, from `before`",
+      "ai_quote": "the agent's exact words from a cited moment's `before`: required for override",
+      "ai_quote_translation": "optional: ai_quote in the report's language",
+      "decided": "what the human decided, one plain sentence",
+      "quote": "the user's exact words, copied from the moment's text",
+      "quote_translation": "optional: the quote in the report's language, when the user spoke another one",
+      "outcome": "what happened as a result",
+      "evidence": ["files or commit messages copied from the cited moments"],
+      "moments": ["moment ids this decision rests on"],
+      "date": "optional YYYY-MM-DD; defaults to the first moment",
+      "key": "optional true: a decision a reader must see first",
+      "featured": "optional true on at most one decision: shown as the clearest call at the top and on the share card; without it an override that quotes the agent is picked"
+    }]
+  }]
+}
+```
+
+Rules:
+- A decision is a choice the human made that changed the work: picked a direction, overrode the agent, cut or set scope, corrected or challenged the agent, approved a risky step, stopped or rejected an action. Plain questions, thanks and small talk are not decisions. Leave them out.
+- `override`: the user chose against what the agent recommended. Use it only when `before` shows that recommendation, and copy that recommendation into `ai_quote`.
+- Every decision except `stop` and `rejection` needs a `quote`: the user's own words from a cited moment, copied exactly (whitespace may differ), at least 8 characters long (or the entire message when shorter). No quote, no decision. `moments` and `evidence` must be JSON arrays, and `evidence` may only list files and commits from the cited moments. The render step rejects anything else.
+- Name projects by what they are, not by folder names like `scratch-2026-…`. Merge sessions of the same project.
+- Set `lang` to the user's language (`ko` or `en`; use `en` for any other) and write project `summary`, `topic`, `decided`, `ai_proposed`, `outcome` in that language. Quotes stay in the user's original words.
+- Write `topic`, `decided`, `ai_proposed` and `outcome` as short phrases: no closing period, no middle dot (·). Use a comma or "and" instead. One phrase per field; do not join two sentences with a period.
+- Mark 1 to 5 decisions `"key": true` (at most 5 in the whole report): the ones a reader must see first, such as overriding the agent, catching its mistake, or a direction that shaped the project. Every decision still appears in the one-line list below.
+- Do not invent dates, commits, proposals or outcomes. If you do not know, leave the field out.
+- When adding to an existing `decisions.json`, keep its decisions and append the new ones.
+- Masked values like `[email]`, `[ip]`, `[redacted]` stay masked; never try to recover them.
+
+## 3. Render
+
+```bash
+node <this skill's folder>/scripts/you-decided.mjs render [--all | --project NAME | --out DIR] [--share] [--md] [--no-open]
+```
+
+If the check fails, fix `decisions.json` as the errors say and run render again.
+Render also writes a 1200×630 share card, `card.png` when Chrome, Chromium or Edge is installed, else `card.html`. Its top decision is an override that quotes the agent, else a key decision. Tell the user where the report and the card are.
+`--share` writes `report-share.html` and `card-share.png` without quotes, AI proposals or file paths; offer it when the user wants to post the result.
+`--md` also writes `decisions.md` (or `decisions-share.md` with `--share`) formatted for PR descriptions, retrospectives or portfolios.
+
+To show the user a sample first, run `you-decided.mjs demo`.
+
+## After
+
+Tell the user the report path, how many decisions per project, and what you left out. Do not paste their quotes anywhere outside the report.

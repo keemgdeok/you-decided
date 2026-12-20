@@ -1,0 +1,103 @@
+{
+  "lang": "en",
+  "projects": [
+    {
+      "name": "shortlink-api",
+      "summary": "Made-up sample data: a URL shortener API, one session adding rate limiting",
+      "decisions": [
+        {
+          "topic": "Rate limit key",
+          "type": "override",
+          "ai_proposed": "Limit per IP with an in-memory counter",
+          "ai_quote": "The simplest option is a per-IP limit with an in-memory counter.",
+          "decided": "Limit per API key, because many users share one corporate IP",
+          "quote": "Limit per API key, not per IP.",
+          "outcome": "Limiter keyed by API key",
+          "evidence": [
+            "src/ratelimit.py"
+          ],
+          "moments": [
+            "cdemo0001-1"
+          ],
+          "key": true
+        },
+        {
+          "topic": "Counter storage",
+          "type": "challenge",
+          "ai_proposed": "Keep counters in an in-memory dict",
+          "decided": "Questioned in-memory counters with 4 replicas; moved them to Redis",
+          "quote": "Are you sure an in-memory counter works? We run 4 replicas behind the load balancer.",
+          "outcome": "Counters shared across replicas in Redis",
+          "evidence": [
+            "docker-compose.yml",
+            "Move rate limit counters to Redis"
+          ],
+          "moments": [
+            "cdemo0001-2"
+          ],
+          "key": true
+        },
+        {
+          "topic": "Admin dashboard",
+          "type": "scope",
+          "ai_proposed": "Build a dashboard with hourly charts of who hits the limit",
+          "decided": "No dashboard yet; log every 429 with the key id",
+          "quote": "Skip the admin dashboard for now.",
+          "outcome": "429s are logged, no new UI",
+          "moments": [
+            "cdemo0001-3"
+          ]
+        },
+        {
+          "topic": "Production migration",
+          "type": "rejection",
+          "ai_proposed": "Run the new migration against the production database",
+          "decided": "Blocked the agent from touching the production database",
+          "outcome": "Migration stays for the normal deploy",
+          "moments": [
+            "cdemo0001-4"
+          ]
+        },
+        {
+          "topic": "Retry-After header",
+          "type": "correction",
+          "ai_proposed": "Retry-After as a timestamp",
+          "decided": "Retry-After in seconds, because clients parse an integer",
+          "quote": "Retry-After must be in seconds, not a timestamp.",
+          "outcome": "Header fixed and covered by a test",
+          "evidence": [
+            "tests/test_ratelimit.py"
+          ],
+          "moments": [
+            "cdemo0001-5"
+          ]
+        },
+        {
+          "topic": "Encoder refactor",
+          "type": "stop",
+          "ai_proposed": "Refactor the encoder to base62 and rewrite 2.1M existing links",
+          "decided": "Stopped an unrequested rewrite of every existing link",
+          "outcome": "Existing links untouched",
+          "moments": [
+            "cdemo0001-6"
+          ],
+          "key": true
+        },
+        {
+          "topic": "Ship it",
+          "type": "approval",
+          "ai_proposed": "Tests pass; ready to commit",
+          "decided": "Approved the commit and the PR",
+          "quote": "Looks good. Commit and open a PR.",
+          "outcome": "PR opened",
+          "evidence": [
+            "Add per-key rate limiting to POST /shorten"
+          ],
+          "moments": [
+            "cdemo0001-7"
+          ]
+        }
+      ]
+    }
+  ]
+}

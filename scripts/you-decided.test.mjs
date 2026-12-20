@@ -1,0 +1,527 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { extract, check, renderHtml, redact, writeExtract, readExtract, render, renderCard, shellEffects, showNew, keepOutOfGit, changedLines, browserCandidates, detectLang, renderQuickHtml, renderQuickCard, formatQuickSummary, renderQuick, renderMarkdown, parseArgs, prepareOut } from './you-decided.mjs';
+
+const put = (file, rows) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); };
+const ts = '2026-12-01T10:00:00Z';
+const u = (content, extra = {}) => ({ type: 'user', sessionId: 's1', cwd: '/x/app', timestamp: ts, message: { content }, ...extra });
+const ai = (content) => ({ type: 'assistant', sessionId: 's1', cwd: '/x/app', timestamp: ts, message: { content } });
+
+function fixture() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-'));
+  put(path.join(home, '.claude/projects/p1/s1.jsonl'), [
+    ai([{ type: 'text', text: 'I suggest Redis for the cache.' }]),
+    u('아니, SQLite로 해 <script>alert(1)</script> ssh me@192.168.0.21 or mail dev@example.com'),
+    ai([{ type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: '/x/app/src/cache.py', new_string: 'import sqlite3\ndb = sqlite3.connect("c.db")\n' } },
+        { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'git add -A && git commit -m "use sqlite cache"' } },
+        { type: 'tool_use', id: 't4', name: 'Bash', input: { command: "cat > notes.md <<'EOF'\nrun: npm test; then git commit -m \"x\"\nEOF" } },
+        { type: 'tool_use', id: 't5', name: 'Bash', input: { command: 'rg "git commit" src' } },
+        { type: 'tool_use', id: 't3', name: 'Bash', input: { command: 'rm -rf build', description: 'Delete build folder' } }]),
+    u([{ type: 'tool_result', tool_use_id: 't3', is_error: true, content: "The user doesn't want to proceed with this tool use." }]),
+    u([{ type: 'text', text: '[Request interrupted by user for tool use]' }]),
+    u([{ type: 'tool_result', tool_use_id: 't1', is_error: false, content: "The user doesn't want to proceed with this tool use. (quoted in a grep)" }]),
+    u('<system-reminder>injected</system-reminder>'),
+    u([{ type: 'image', source: {} }, { type: 'text', text: '<system-reminder>ctx</system-reminder>' }, { type: 'text', text: 'what do you think of this page?' }]),
+    u('\n\n<pasted_content id="a1">\n3 projects\n48 messages\n</pasted_content id="a1">\n\nthis looks too AI-made'),
+    u('meta', { isMeta: true }),
+    u('plugin text', { origin: { kind: 'plugin' } }),
+    u('subagent', { isSidechain: true }),
+  ]);
+  put(path.join(home, '.codex/sessions/2026/12/01/rollout-2026-12-01-aaaaaaaa-1111.jsonl'), [
+    { type: 'session_meta', payload: { id: 'aaaaaaaa-1111', cwd: '/x/repos' } },
+    { type: 'event_msg', timestamp: ts, payload: { type: 'agent_message', message: 'Shall I add ETF data too?' } },
+    { type: 'event_msg', timestamp: ts, payload: { type: 'user_message', message: '# Context from my IDE setup:\n\n## Active file: a.py\n\n## My request for Codex:\nNo ETFs. Automate the pipeline first.' } },
+    { type: 'response_item', timestamp: ts, payload: { type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch\n*** Update File: /x/repos/pipeline/src/run.py\n*** End Patch' } },
+    { type: 'response_item', timestamp: ts, payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'git commit -m "feat: automate pipeline"', workdir: '/x/repos/pipeline' }) } },
+    { type: 'event_msg', timestamp: ts, payload: { type: 'turn_aborted', reason: 'interrupted' } },
+  ]);
+  put(path.join(home, '.gemini/antigravity/brain/g1/.system_generated/logs/transcript.jsonl'), [
+    { type: 'PLANNER_RESPONSE', created_at: ts, content: 'I will migrate everything to Postgres.' },
+    { type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: ts, content: "<USER_REQUEST>don't touch the db</USER_REQUEST><ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>" },
+    { type: 'PLANNER_RESPONSE', created_at: ts, tool_calls: [{ name: 'write', args: JSON.stringify({ TargetFile: '"/x/web/feed/src/app.ts"', Cwd: '"/x/web/feed"' }) }] },
+    { type: 'PLANNER_RESPONSE', created_at: ts, tool_calls: [
+      { name: 'edit_file', args: JSON.stringify({ Path: '"/x/web/feed/src/api.ts"', Target: 'a', Replacement: 'b' }) },
+      { name: 'run_command', args: JSON.stringify({ CommandLine: JSON.stringify('cd /x/web/feed && \\\ngit commit -m "fix: feed paging"'), Cwd: '"/x/web/feed"' }) }] },
+    { type: 'GENERIC', status: 'CANCELED', created_at: ts },
+  ]);
+  return home;
+}
+
+test('Claude: only human moments, with what came before and after; no fake commits or rejects', () => {
+  const [s] = extract(fixture(), { agents: ['claude'] }).sessions;
+  assert.deepEqual(s.moments.map((x) => x.kind), ['prompt', 'reject', 'prompt', 'prompt'], 'one reject, no duplicate interrupt, no reject quoted by a tool');
+  assert.equal(s.moments[2].text, 'what do you think of this page?', 'a message with an image keeps its text');
+  assert.equal(s.moments[3].text, '[pasted]\n\nthis looks too AI-made', 'pasted text is marked, the user\'s words kept');
+  assert.equal(s.moments[0].before, 'I suggest Redis for the cache.');
+  assert.deepEqual(s.moments[0].files, ['src/cache.py', 'notes.md'], 'files written by the shell count too');
+  assert.deepEqual(s.moments[0].commits, ['use sqlite cache'], 'heredoc text and search patterns are not commits');
+  assert.match(s.moments[1].before, /Delete build folder/);
+});
+
+test('shell commands: commits and written files, not words inside heredocs or code', () => {
+  const fx = (cmd) => shellEffects(cmd, '/p');
+  assert.deepEqual(fx("cat > t.mjs <<'EOF'\nrun('git add -A && git commit -m \"fake\"')\nEOF").commits, [], 'a commit inside a file being written');
+  assert.deepEqual(fx("git commit -m \"$(cat <<'EOF'\nreal message\nEOF\n)\"").commits, ['real message']);
+  assert.deepEqual(fx("cd sub && sed -i '' 's/a/b/g' README.md docs/x.md").files, ['/p/sub/README.md', '/p/sub/docs/x.md']);
+  assert.deepEqual(fx("sed -i '' 's/who decided/you decided/' SKILL.md").files, ['/p/SKILL.md'], 'a sed script with spaces');
+  assert.deepEqual(fx('mv old.mjs new.mjs; echo hi > /dev/null 2>&1').files, ['/p/new.mjs']);
+  assert.deepEqual(fx("python3 - <<'PY'\np='src/app.py'\ns=open(p).read()\nopen(p,'w').write(s)\nPY").files, ['/p/src/app.py']);
+  assert.deepEqual(fx('node -e "if (a > b.kind) fs.writeFileSync(\'out.json\', x)"').files, ['/p/out.json'], 'comparisons in code are not redirects');
+});
+
+test('Codex and Antigravity: requests, files, commits, interrupts, projects', () => {
+  const home = fixture();
+  const [cx] = extract(home, { agents: ['codex'] }).sessions;
+  assert.equal(cx.moments[0].text, 'No ETFs. Automate the pipeline first.', 'IDE context is dropped');
+  assert.equal(cx.moments[0].before, 'Shall I add ETF data too?');
+  assert.deepEqual(cx.moments[0].files, ['pipeline/src/run.py']);
+  assert.deepEqual(cx.moments[0].commits, ['feat: automate pipeline']);
+  assert.equal(cx.moments[1].kind, 'interrupt');
+  assert.equal(cx.project, 'pipeline', 'a session run in a folder of projects belongs to the project it edited');
+  const [ag] = extract(home, { agents: ['antigravity'] }).sessions;
+  assert.equal(ag.moments[0].text, "don't touch the db");
+  assert.equal(ag.moments[0].before, 'I will migrate everything to Postgres.');
+  assert.deepEqual(ag.moments[0].files, ['src/app.ts', 'src/api.ts'], 'newer edit_file calls name the file in Path');
+  assert.deepEqual(ag.moments[0].commits, ['fix: feed paging'], 'commands encoded twice are decoded');
+  assert.equal(ag.moments[1].kind, 'interrupt');
+  assert.equal(ag.project, 'feed');
+  const mine = extract(home, { within: '/x/repos/pipeline' }).sessions;
+  assert.deepEqual(mine.map((x) => x.agent), ['codex'], 'only sessions that touched this project');
+  assert.ok(!JSON.stringify(mine).includes('"paths"'), 'raw paths are never written out');
+  assert.deepEqual(extract(home, { within: '/x/app/notes.md' }).sessions, [], 'a path guessed from a shell command does not pull a session into scope');
+});
+
+test('privacy: secrets, emails, IPs and the home folder are masked', () => {
+  const [s] = extract(fixture(), { agents: ['claude'] }).sessions;
+  assert.match(s.moments[0].text, /\[user@ip\] or mail \[email\]/);
+  assert.equal(redact('key sk-ant-abcdefghijklmnop1234 at 10.0.0.5 in ' + os.homedir() + '/x'), 'key [redacted] at [ip] in ~/x');
+  const fake = 'alpaca key: PKFAKE0123456789ABCDEF12\nalpaca secret key: fAkEsEcReT0123456789abcdefABCDEF0123456789xy\nfred api key: 0123456789abcdef0123456789abcdef\nPOSTGRES_PASSWORD=finance\n비밀번호는 hunter22\nmy password is opensesame';
+  const out = redact(fake);
+  for (const v of ['PKFAKE', 'fAkEsEcReT', '0123456789abcdef0123', 'finance', 'hunter22', 'opensesame']) assert.ok(!out.includes(v), `${v} is masked`);
+  assert.equal(redact('Key decisions and a monkey: banana, commit 1a2b3c4'), 'Key decisions and a monkey: banana, commit 1a2b3c4', 'plain words stay');
+  const keep = [
+    'commit 4b825dc642cb6eb9a060e54bf8d69288fbee4904',
+    'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    'https://github.com/org/repo/commit/4b825dc642cb6eb9a060e54bf8d69288fbee4904',
+    'v1.2.3.4 and version 1.2.3.4 and 1.2.3.4-rc1 and 2026.12.20.1 and 1.2.3.4.5 and pkg@2026.12.20.1',
+    '/var/folders/ab/cdefghijklmnopqrstuvwxyz1234567890ABCDEFGHIJ/T/file',
+  ].join('\n');
+  assert.equal(redact(keep), keep, 'git hashes, digests, versions and file paths are not over-redacted');
+  assert.equal(redact('token=SGVsbG8gV29ybGQhIFRoaXMgaXMgYSB2ZXJ5IGxvbmcgc2VjcmV0IHRva2VuMTIzNDU2=='), 'token=[redacted]');
+  assert.equal(redact('SGVsbG8gV29ybGQhIFRoaXMgaXMgYSB2ZXJ5IGxvbmcgc2VjcmV0IHRva2VuMTIzNDU2=='), '[redacted]', 'standalone base64 token is masked');
+  assert.equal(redact('connect 192.168.1.1:8080'), 'connect [ip]:8080', 'real IPv4 with port is masked');
+});
+
+test('check: quotes are required and must be real; overrides must quote the agent', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const [m1, m2] = c.sessions[0].moments.map((m) => m.id);
+  const good = { projects: [{ name: 'app', decisions: [
+    { topic: 'Cache', type: 'override', decided: 'SQLite, not Redis', quote: '아니,  SQLite로 해', ai_quote: 'I suggest Redis', evidence: ['src/cache.py', 'use sqlite cache'], moments: [m1] },
+    { topic: 'Build folder', type: 'rejection', decided: 'Kept the build folder', moments: [m2] },
+  ] }] };
+  assert.deepEqual(check(good, c), []);
+  const bad = { lang: 'fr', projects: [{ name: 'app', decisions: [
+    { topic: 'Cache', type: 'vibes', decided: 'x', quote: 'I never said this', evidence: ['src/other.py'], moments: [m1, 'nope'] },
+    { topic: 'Cache', type: 'direction', decided: 'x', moments: [m1] },
+    { topic: 'Cache', type: 'override', decided: 'x', quote: 'SQLite로 해', moments: [m1] },
+    { topic: 'Cache', type: 'override', decided: 'x', quote: 'SQLite로 해', ai_quote: 'I suggest Mongo', moments: [m1] },
+    { topic: '   ', type: 'direction', decided: 'x', quote: '   ', moments: [m1] },
+    { topic: 'Cache', type: 'override', decided: 'x', quote: 'SQLite로 해', ai_quote: '   ', moments: [m1] },
+    { topic: 'Stop', type: 'stop', decided: 'x', quote: '   ', moments: [m2] },
+  ] }] };
+  const errs = check(bad, c).join('\n');
+  const many = { projects: [{ name: 'app', decisions: Array.from({ length: 6 }, () => ({ ...good.projects[0].decisions[1], key: true })) }] };
+  assert.ok(check(many, c).some((e) => e.includes('mark at most 5')), 'at most 5 key decisions');
+  for (const want of ['lang "fr"', 'type "vibes"', 'unknown moment "nope"', 'quote is not', 'evidence "src/other.py"', '"quote" is missing', '"ai_quote" is missing', 'ai_quote is not', '"topic" is missing', '"quote" is empty']) assert.ok(errs.includes(want), want);
+});
+
+test('render: escapes log text, follows lang, share hides quotes and paths, no network', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [{ topic: 'Cache', type: 'override', ai_proposed: 'Redis 인메모리 캐시 제안', decided: 'SQLite', quote: '<script>alert(1)</script>', ai_quote: 'I suggest Redis', evidence: ['src/cache.py'], moments: [c.sessions[0].moments[0].id] }] }] };
+  assert.deepEqual(check(d, c), []);
+  const html = renderHtml(d, c);
+  assert.ok(!html.includes('<script>alert') && html.includes('&lt;script&gt;'), 'escaped');
+  const ticked = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: 'drop `<b>ops</b>`' }] }] }, c);
+  assert.ok(ticked.includes('<code class="i">&lt;b&gt;ops&lt;/b&gt;</code>'), 'backticks become escaped inline code');
+  assert.ok(html.includes('판단은 내가 했다') && html.includes('AI의 권고를 뒤집었다'), 'labels follow lang');
+  assert.ok(html.includes('<details>'), 'every decision is a row');
+  assert.ok(html.includes('코드 2줄은 AI가 썼고') && html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the headline counts the lines the agent wrote and the waveform is drawn');
+  assert.ok(html.includes('AI에게 3번 말했고, 1번 거부했다') && renderCard(d, c, { share: true }).includes('1번 거부했다'), 'counts come straight from the logs, also on the share card');
+  assert.match(html, /가장 분명했던 결정[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
+  const card = renderCard(d, c);
+  assert.ok(card.includes('I suggest Redis') && card.includes('1200px') && !/https?:/.test(card.replace(/content="[^"]*"/g, '')), 'card has the featured quotes and no network');
+  assert.ok(!renderCard(d, c, { share: true }).includes('I suggest Redis'), 'share card has no quotes');
+  assert.ok(!renderCard(d, c, { share: true }).includes('Redis 인메모리 캐시 제안'), 'share card hides ai_proposed in featured box');
+  assert.ok(card.includes('결정 1건, 인용 2개 모두 기록과 일치') && !html.includes('<footer'), 'the card counts checked quotes; the report has no footer');
+  const two = { ...d, projects: [{ ...d.projects[0], decisions: [d.projects[0].decisions[0], { ...d.projects[0].decisions[0], topic: 'Picked', type: 'scope', ai_quote: undefined, featured: true }] }] };
+  assert.deepEqual(check(two, c), []);
+  assert.match(renderHtml(two, c), /가장 분명했던 결정<\/h3><div class="box">\s*<p class="topic">Picked/, 'featured wins over an override');
+  assert.ok(renderHtml(two, c).includes('Redis 인메모리 캐시 제안'), 'non-share featured box falls back to ai_proposed when ai_quote is absent');
+  const keyed = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], key: true }] }] }, c);
+  assert.ok(keyed.includes('class="r-override key"') && keyed.includes('핵심 1'), 'key decisions are marked and get a Key filter tab');
+  assert.ok(html.includes('<line class="base"'), 'waveform includes a baseline hairline');
+  assert.ok(!/(src|href)=["']?https?:/.test(html), 'no external requests');
+  const shared = renderHtml(d, c, { share: true });
+  assert.ok(!shared.includes('&lt;script&gt;') && !shared.includes('src/cache.py') && !shared.includes('I suggest Redis') && !shared.includes('Redis 인메모리 캐시 제안'));
+});
+
+test('files: one file per session, covered sessions marked, render reads them back, demo works', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-out-'));
+  const c = extract(fixture());
+  let index = writeExtract(dir, c);
+  assert.equal(index.sessions.length, 3);
+  assert.ok(index.sessions.every((s) => fs.existsSync(path.join(dir, s.file)) && s.new_moments === s.moments));
+  const id = c.sessions.find((s) => s.agent === 'codex').moments[0].id;
+  fs.writeFileSync(path.join(dir, 'decisions.json'), JSON.stringify({ projects: [{ name: 'pipeline', decisions: [{ topic: 'ETFs', type: 'scope', decided: 'No ETFs', quote: 'No ETFs.', moments: [id] }] }] }));
+  index = writeExtract(dir, c);
+  const cx = index.sessions.find((s) => s.agent === 'codex');
+  assert.equal(cx.new_moments, 1, 'the interrupt after the cited moment is still new');
+  assert.ok(index.sessions.filter((s) => s.agent !== 'codex').every((s) => s.done_until === null && s.new_moments === s.moments));
+  assert.ok(c.sessions[0].moments.every((m) => /-\d{10}(-\d+)?$/.test(m.id)), 'ids come from the time');
+  assert.equal(readExtract(dir).sessions.length, 3);
+  assert.match(showNew(dir), /3 sessions with 7 new moments/);
+  const shown = showNew(dir, { session: cx.file });
+  assert.ok(!shown.includes('No ETFs') && shown.includes('interrupt'), 'show prints only moments not judged yet');
+  assert.match(shown, /last moment on this page: \S+/);
+  const last = shown.match(/last moment on this page: (\S+)/)[1];
+  const dj = JSON.parse(fs.readFileSync(path.join(dir, 'decisions.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'decisions.json'), JSON.stringify({ ...dj, reviewed: [last] }));
+  assert.equal(writeExtract(dir, c).sessions.find((e) => e.file === cx.file).new_moments, 0, 'reviewed sessions are not new again');
+  assert.match(showNew(dir, { session: cx.file }), /Nothing new in this session/, 'show on a covered session returns a message instead of crashing');
+  const out = render(dir, dir, { png: false });
+  assert.ok(fs.existsSync(out.html) && out.card.endsWith('card.html') && fs.existsSync(out.card));
+  const demo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'demo');
+  assert.ok(fs.readFileSync(render(demo, dir, { png: false }).html, 'utf8').includes('shortlink-api'));
+  assert.throws(() => render(fs.mkdtempSync(path.join(os.tmpdir(), 'wd-empty-')), dir), /Run: you-decided extract/);
+});
+
+test('output folder stays out of git without touching the project', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-repo-'));
+  const out = path.join(repo, '.you-decided', 'demo');
+  fs.mkdirSync(out, { recursive: true });
+  assert.equal(keepOutOfGit(out), true);
+  assert.equal(keepOutOfGit(out), false, 'written once');
+  assert.equal(fs.readFileSync(path.join(repo, '.you-decided', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(keepOutOfGit(repo), false, 'only inside a .you-decided folder');
+  assert.deepEqual(fs.readdirSync(repo), ['.you-decided']);
+});
+
+test('before clipping preserves both opening summary and closing recommendation', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-clip-'));
+  const longBefore = 'OPENING SUMMARY: Here is the architecture context.\n' + 'detail line\n'.repeat(160) + 'FINAL RECOMMENDATION: Use Postgres instead of SQLite.';
+  put(path.join(home, '.claude/projects/p1/s-long.jsonl'), [
+    ai([{ type: 'text', text: longBefore }]),
+    u('No, stick with SQLite.'),
+  ]);
+  const c = extract(home, { agents: ['claude'] });
+  const m = c.sessions[0].moments[0];
+  assert.ok(m.before.includes('OPENING SUMMARY:'), 'keeps opening');
+  assert.ok(m.before.includes('FINAL RECOMMENDATION: Use Postgres instead of SQLite.'), 'keeps closing recommendation');
+  assert.ok(m.before.includes('\n…\n'), 'marks middle ellipsis');
+  const d = { projects: [{ name: 'app', decisions: [{ topic: 'DB', type: 'override', decided: 'SQLite', quote: 'No, stick with SQLite.', ai_quote: 'Use Postgres instead of SQLite.', moments: [m.id] }] }] };
+  assert.deepEqual(check(d, c), []);
+});
+
+test('session filenames and moment IDs never collide across prefix-matching or duplicate sessions', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-col-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-col-out-'));
+  put(path.join(home, '.codex/sessions/2026/12/01/rollout-aaaaaaaa-1111.jsonl'), [
+    { type: 'session_meta', payload: { cwd: '/x/app' } },
+    { type: 'event_msg', timestamp: ts, payload: { type: 'user_message', message: 'First session prompt' } },
+  ]);
+  put(path.join(home, '.codex/sessions/2026/12/01/rollout-aaaaaaaa-2222.jsonl'), [
+    { type: 'session_meta', payload: { cwd: '/x/app' } },
+    { type: 'event_msg', timestamp: ts, payload: { type: 'user_message', message: 'Second session prompt' } },
+  ]);
+  put(path.join(home, '.gemini/antigravity/brain/same-id/.system_generated/logs/transcript.jsonl'), [
+    { type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: ts, content: '<USER_REQUEST>from ide</USER_REQUEST>' },
+  ]);
+  put(path.join(home, '.gemini/antigravity-cli/brain/same-id/.system_generated/logs/transcript.jsonl'), [
+    { type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: ts, content: '<USER_REQUEST>from cli</USER_REQUEST>' },
+  ]);
+  const c = extract(home);
+  assert.equal(c.sessions.length, 4);
+  const ids = c.sessions.flatMap((s) => s.moments.map((m) => m.id));
+  assert.equal(new Set(ids).size, 4, 'all moment IDs are unique across sessions');
+  const index = writeExtract(dir, c);
+  assert.equal(new Set(index.sessions.map((s) => s.file)).size, 4, 'all session filenames are unique');
+  const back = readExtract(dir);
+  assert.deepEqual(back.sessions.map((s) => s.moments[0].text).sort(), ['First session prompt', 'Second session prompt', 'from cli', 'from ide']);
+});
+
+test('diff-based line counting excludes unchanged context lines in Edit, MultiEdit and Antigravity', () => {
+  assert.equal(changedLines('', 'a\nb\n'), 2);
+  assert.equal(changedLines('a\nb\nc', 'a\nb\nc'), 0);
+  assert.equal(changedLines('a\nb\nc', 'a\nc'), 0);
+  assert.equal(changedLines('1\n2\n3\n4\n5', '1\n2\nTHREE\n4\n5'), 1);
+  assert.equal(changedLines('1\n2\n3\n4\n5', '1\nTWO\n3\nFOUR\n5'), 2);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-lines-'));
+  const ctxOld = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n');
+  const ctxNew = ctxOld.replace('line 10', 'line 10 changed');
+  put(path.join(home, '.claude/projects/p1/s-edit.jsonl'), [
+    u('fix line 10 and 20'),
+    ai([
+      { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: '/x/app/a.js', old_string: ctxOld, new_string: ctxNew } },
+      { type: 'tool_use', id: 'e2', name: 'MultiEdit', input: { file_path: '/x/app/b.js', edits: [{ old_string: 'x\ny\nz', new_string: 'x\nY\nY2\nz' }] } },
+    ]),
+  ]);
+  put(path.join(home, '.gemini/antigravity/brain/g-edit/.system_generated/logs/transcript.jsonl'), [
+    { type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: ts, content: '<USER_REQUEST>tweak two lines</USER_REQUEST>' },
+    { type: 'PLANNER_RESPONSE', created_at: ts, tool_calls: [
+      { name: 'edit_file', args: JSON.stringify({ Path: '"/x/app/c.js"', Target: JSON.stringify(ctxOld), Replacement: JSON.stringify(ctxNew) }) },
+      { name: 'edit_file', args: JSON.stringify({ Path: '"/x/app/d.js"', Edits: [{ Target: 'a\nb\nc', Replacement: 'a\nB\nc' }] }) },
+    ] },
+  ]);
+  const [cl] = extract(home, { agents: ['claude'] }).sessions;
+  assert.equal(cl.moments[0].ai_lines, 3, '1 changed line in Edit + 2 in MultiEdit, not 20+');
+  const [ag] = extract(home, { agents: ['antigravity'] }).sessions;
+  assert.equal(ag.moments[0].ai_lines, 2, '1 changed line in Target/Replacement + 1 in Edits');
+});
+
+test('browserCandidates includes Windows, macOS and Linux paths', () => {
+  const win = browserCandidates('win32', { PROGRAMFILES: 'C:\\Program Files', 'PROGRAMFILES(X86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local' });
+  assert.ok(win.includes('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'));
+  assert.ok(win.includes('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'));
+  assert.ok(win.includes('C:\\Users\\dev\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe'));
+  assert.ok(win.includes('msedge'));
+  assert.ok(browserCandidates('darwin').some((p) => p.includes('Google Chrome.app')));
+  assert.ok(browserCandidates('linux').includes('google-chrome-stable'));
+});
+
+test('quick mode: instant 0-token report, card, terminal summary, share mode, and non-destructive output', () => {
+  const c = extract(fixture());
+  assert.equal(detectLang(extract(fixture(), { agents: ['codex'] })), 'en');
+  assert.equal(detectLang(extract(fixture(), { agents: ['claude'] })), 'ko');
+  const html = renderQuickHtml(c, { lang: 'en' });
+  const card = renderQuickCard(c, { lang: 'en' });
+  assert.ok(html.includes('I kept the wheel') && html.includes('Delete build folder'), 'quick report highlights blocked tool call');
+  assert.ok(html.includes('Stops &amp; blocks'), 'multiple interventions still show Stops & blocks list');
+  const singleIv = extract(fixture(), { agents: ['claude'] });
+  assert.ok(!renderQuickHtml(singleIv, { lang: 'en' }).includes('Stops &amp; blocks'), 'single intervention is not duplicated below the hero box');
+  assert.ok(renderQuickHtml(singleIv, { lang: 'en', share: true }).includes('Stops &amp; blocks'), 'share mode keeps Stops & blocks list since hero shows activity breakdown');
+  assert.ok(html.includes('<figure class="wave">') && !/(src|href)=["']?https?:/.test(html), 'waveform present, no external requests');
+  assert.ok(card.includes('1200px') && card.includes('3 sessions'), 'quick card renders 1200x630 with factual stats');
+  assert.ok(!card.includes('Delete build folder') && card.includes('Activity breakdown'), 'the quick card is made for posting, so it never carries raw log text');
+  const sharedHtml = renderQuickHtml(c, { lang: 'en', share: true });
+  const sharedCard = renderQuickCard(c, { lang: 'en', share: true });
+  assert.ok(!sharedHtml.includes('Delete build folder') && !sharedCard.includes('Delete build folder'), 'share quick mode hides tool commands and quotes');
+  assert.ok(sharedCard.includes('Activity breakdown'), 'share quick card falls back to safe activity breakdown');
+  assert.match(formatQuickSummary(c, { lang: 'ko' }), /방향은 내가 잡았다/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-quick-'));
+  prepareOut(dir);
+  fs.writeFileSync(path.join(dir, 'report.html'), 'FULL REPORT');
+  const out = renderQuick(c, dir, { png: false });
+  assert.ok(fs.existsSync(out.html) && out.html.endsWith('quick-report.html'));
+  assert.ok(fs.existsSync(out.card) && out.card.endsWith('quick-card.html'));
+  assert.equal(fs.readFileSync(path.join(dir, 'report.html'), 'utf8'), 'FULL REPORT', 'quick mode never overwrites full report.html');
+  // Session with no rejects or interrupts falls back cleanly to activity breakdown
+  const quietHome = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-quiet-'));
+  put(path.join(quietHome, '.claude/projects/p1/s-quiet.jsonl'), [
+    u('add health check'),
+    ai([{ type: 'text', text: 'Done.' }, { type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/x/app/health.js', content: 'export const ok = true;\n' } }]),
+  ]);
+  const quiet = extract(quietHome, { agents: ['claude'] });
+  assert.ok(renderQuickCard(quiet, { lang: 'en' }).includes('Activity breakdown'));
+});
+
+test('markdown export: clean GFM table, key decisions, pipe escaping, and share redaction', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const d = {
+    lang: 'en',
+    projects: [{
+      name: 'app',
+      summary: 'A small cache service',
+      decisions: [{
+        topic: 'Cache | Storage',
+        type: 'override',
+        ai_proposed: 'Use Redis in memory',
+        ai_quote: 'I suggest Redis for the cache.',
+        decided: 'Use SQLite | local file',
+        quote: '아니, SQLite로 해',
+        outcome: 'Switched to SQLite',
+        evidence: ['src/cache.py'],
+        moments: [c.sessions[0].moments[0].id],
+        key: true,
+      }],
+    }],
+  };
+  const md = renderMarkdown(d, c);
+  assert.ok(md.includes('# You Decided') && md.includes('The AI wrote 2 lines. I made the calls.'));
+  assert.ok(md.includes('### Key Decisions') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
+  assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
+  assert.ok(md.includes('1 decisions, all 2 quotes match the logs'));
+  const sharedMd = renderMarkdown(d, c, { share: true });
+  assert.ok(!sharedMd.includes('I suggest Redis') && !sharedMd.includes('Use Redis in memory') && !sharedMd.includes('아니, SQLite로 해') && !sharedMd.includes('src/cache.py'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-md-'));
+  const demo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'demo');
+  const out = render(demo, dir, { png: false, md: true });
+  assert.ok(out.markdown?.endsWith('decisions.md') && fs.existsSync(out.markdown));
+  const outShare = render(demo, dir, { png: false, md: true, share: true });
+  assert.ok(outShare.markdown?.endsWith('decisions-share.md') && fs.existsSync(outShare.markdown));
+  assert.ok(!fs.readFileSync(outShare.markdown, 'utf8').includes('src/ratelimit.py'));
+});
+
+test('parseArgs: defaults to quick, parses flags, help, and validates bad inputs', () => {
+  assert.equal(parseArgs([]).cmd, 'quick');
+  const q = parseArgs(['--all', '--no-open', '--lang', 'ko', '--share']);
+  assert.equal(q.cmd, 'quick');
+  assert.equal(q.all, true);
+  assert.equal(q.open, false);
+  assert.equal(q.lang, 'ko');
+  assert.equal(q.share, true);
+  assert.equal(parseArgs(['--help']).cmd, 'help');
+  assert.equal(parseArgs(['-h']).cmd, 'help');
+  const r = parseArgs(['render', '--md', '--share']);
+  assert.equal(r.cmd, 'render');
+  assert.equal(r.md, true);
+  assert.equal(r.share, true);
+  assert.throws(() => parseArgs(['unknown-cmd']), /unknown command/);
+  assert.throws(() => parseArgs(['--lang', 'fr']), /unknown lang/);
+  assert.throws(() => parseArgs(['show', '--page', '0']), /positive integer/);
+});
+
+test('readability invariants: WCAG contrast ratios, mobile overflow guards, and keyboard focus styles', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const d = { lang: 'en', projects: [{ name: 'app', decisions: [{ topic: 'Cache', type: 'override', decided: 'SQLite', quote: '아니, SQLite로 해', ai_quote: 'I suggest Redis', evidence: ['src/cache.py'], moments: [c.sessions[0].moments[0].id], key: true }] }] };
+  const html = renderHtml(d, c);
+  const lum = (hex) => {
+    const [r, g, b] = hex.slice(1).match(/../g).map((x) => {
+      const v = parseInt(x, 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x); return (l1 + 0.05) / (l2 + 0.05); };
+  const parseVars = (block) => Object.fromEntries([...block.matchAll(/--(bg|panel|ink|dim|faint):(#[\da-f]{3,6})/gi)].map((m) => [m[1], m[2].length === 4 ? '#' + [...m[2].slice(1)].map((ch) => ch + ch).join('') : m[2]]));
+  const light = parseVars(html.match(/:root\{([^}]+)\}/)[1]);
+  const dark = parseVars(html.match(/prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}/)[1]);
+  for (const [name, t] of [['light', light], ['dark', dark]]) {
+    assert.ok(contrast(t.ink, t.bg) >= 7, `${name} ink AAA`);
+    assert.ok(contrast(t.dim, t.bg) >= 4.5, `${name} dim >= 4.5:1 on bg`);
+    assert.ok(contrast(t.dim, t.panel) >= 4.5, `${name} dim >= 4.5:1 on panel`);
+    assert.ok(contrast(t.faint, t.bg) >= 3.0, `${name} faint >= 3.0:1 for large headline text`);
+  }
+  assert.ok(html.includes('.hero>*{min-width:0}') && html.includes('.claim span{white-space:normal}'), 'mobile overflow guards present');
+  assert.ok(html.includes('summary:focus-visible') && html.includes(':focus-visible~.filters label'), 'keyboard focus styles present');
+  assert.ok(html.includes('padding:2px 24px 16px 222px') && html.includes('.line{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'expanded details align cleanly');
+});
+
+
+test('output folder: never deletes or exposes files it did not write', () => {
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-own-'));
+  fs.mkdirSync(path.join(proj, 'sessions'));
+  fs.writeFileSync(path.join(proj, 'sessions', 'keep.txt'), 'important');
+  fs.writeFileSync(path.join(proj, 'main.py'), 'print(1)');
+  assert.throws(() => prepareOut(proj), /not made by you-decided/, 'a project folder is refused as output');
+  assert.equal(fs.readFileSync(path.join(proj, 'sessions', 'keep.txt'), 'utf8'), 'important');
+  assert.ok(!fs.existsSync(path.join(proj, '.gitignore')), 'a refused folder is left untouched');
+
+  const fresh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wd-own-')), 'out');
+  prepareOut(fresh);
+  assert.equal(fs.readFileSync(path.join(fresh, '.gitignore'), 'utf8'), '*\n', 'any output folder ignores itself in git');
+  prepareOut(fresh);
+
+  fs.mkdirSync(path.join(fresh, 'sessions'));
+  fs.writeFileSync(path.join(fresh, 'sessions', 'notes.txt'), 'mine');
+  fs.writeFileSync(path.join(fresh, 'sessions', 'claude-old.json'), '{}');
+  writeExtract(fresh, extract(fixture(), { agents: ['codex'] }));
+  assert.ok(fs.existsSync(path.join(fresh, 'sessions', 'notes.txt')), 'only session files it wrote are replaced');
+  assert.ok(!fs.existsSync(path.join(fresh, 'sessions', 'claude-old.json')), 'stale session files are cleared');
+
+  const nested = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wd-own-')), '.you-decided', 'all');
+  prepareOut(nested);
+  assert.ok(fs.existsSync(path.join(path.dirname(nested), '.gitignore')), 'inside .you-decided the ignore file sits at its root');
+
+  const legacy = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-own-'));
+  fs.writeFileSync(path.join(legacy, 'index.json'), '{"sessions":[]}');
+  prepareOut(legacy);
+  assert.ok(fs.existsSync(path.join(legacy, '.gitignore')), 'a folder made by an older version is accepted and ignored');
+});
+
+test('privacy: common provider tokens are masked', () => {
+  const tokens = {
+    google: 'AIzaSyD3x9QbF0kLmN2pRsT4uVwXyZ012345678',
+    stripe: 'sk_live_' + 'a1'.repeat(12),
+    stripeTest: 'rk_test_51Habcdefghijklmnop',
+    stripeWebhook: 'whsec_1234567890abcdefghijkl',
+    awsSts: 'ASIAIOSFODNN7EXAMPLE',
+    npm: 'npm_abcdefghijklmnopqrstuvwxyz0123456789',
+    gitlab: 'glpat-abcdefghij1234567890',
+    hf: 'hf_abcdefghijklmnopqrstuvwxyz0123',
+    slackHook: 'https://hooks.slack.com/services/T000/B000/XXXXXXXXXXXXXXXX',
+  };
+  for (const [name, t] of Object.entries(tokens)) assert.ok(!redact(`use ${t} now`).includes(t), `${name} is masked`);
+  assert.equal(redact('Authorization: Bearer abc123def456ghi789jkl'), 'Authorization: Bearer [redacted]');
+  assert.equal(redact('Authorization: Basic dXNlcjpwYXNz'), 'Authorization: Basic [redacted]');
+  assert.equal(redact('use Basic authentication here'), 'use Basic authentication here', 'plain words with Basic stay');
+  assert.equal(redact('postgres://admin:S3cretPassw0rd@db.internal:5432/app'), 'postgres://admin:[redacted]@db.internal:5432/app', 'passwords in URLs are masked, not mistaken for emails');
+  assert.equal(redact('-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----'), '[redacted]');
+  assert.equal(redact('run npm_config_cache=x and use the hf_hub library'), 'run npm_config_cache=x and use the hf_hub library', 'ordinary identifiers stay');
+});
+
+test('privacy: version numbers are not mistaken for IP addresses', () => {
+  assert.equal(redact('upgrade node 20.11.1.0 and python 3.12.1.2'), 'upgrade node 20.11.1.0 and python 3.12.1.2');
+  assert.equal(redact('connect to 10.0.0.1 now'), 'connect to [ip] now', 'a real address is still masked');
+});
+
+test('check: quotes must be long enough to mean something, and fields must have the right shape', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const id = c.sessions[0].moments[0].id;
+  const one = (d) => check({ projects: [{ name: 'app', decisions: [{ topic: 't', decided: 'x', moments: [id], ...d }] }] }, c).join('\n');
+  assert.match(one({ type: 'direction', quote: 'S' }), /too short/, 'one letter is not a quote');
+  assert.match(one({ type: 'override', quote: 'SQLite로 해', ai_quote: 'I' }), /ai_quote is too short/);
+  assert.equal(one({ type: 'direction', quote: 'SQLite로 해' }), '', 'a short phrase is fine');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-short-'));
+  put(path.join(home, '.claude/projects/p1/s.jsonl'), [ai([{ type: 'text', text: 'Shall I deploy?' }]), u('no')]);
+  const sc = extract(home, { agents: ['claude'] });
+  assert.deepEqual(check({ projects: [{ name: 'a', decisions: [{ topic: 't', type: 'stop', decided: 'x', quote: 'no', moments: [sc.sessions[0].moments[0].id] }] }] }, sc), [], 'a short message quoted whole is fine');
+  assert.match(one({ type: 'direction', quote: 'SQLite로 해', moments: id }), /"moments" must be a list/);
+  assert.match(one({ type: 'direction', quote: 'SQLite로 해', evidence: 'src/cache.py' }), /"evidence" must be a list/);
+  assert.match(check({ projects: [{ name: 'app', decisions: 'oops' }] }, c).join('\n'), /decisions must be a list/);
+  assert.match(check({ projects: ['oops'] }, c).join('\n'), /projects\[0\] must be an object/);
+});
+
+test('quick output: Korean summary reads as one sentence, card excerpt drops markdown', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-q2-'));
+  put(path.join(home, '.claude/projects/p1/s.jsonl'), [
+    u('캐시 추가해'),
+    ai([{ type: 'text', text: '## Plan\n**Step one**: add `redis` --- then ship' }, { type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/x/app/a.js', content: 'a\n' } }]),
+    u([{ type: 'text', text: '[Request interrupted by user]' }]),
+  ]);
+  const c = extract(home, { agents: ['claude'] });
+  assert.equal(formatQuickSummary(c, { lang: 'ko' }).split('\n')[0], '코드 1줄은 AI가 썼고, 방향은 내가 잡았다.');
+  assert.equal(formatQuickSummary(c, { lang: 'en' }).split('\n')[0], 'The AI wrote 1 line. I kept the wheel.');
+  const html = renderQuickHtml(c, { lang: 'en' });
+  const hero = html.match(/<div class="vs">[\s\S]*?<\/div><\/div>/)[0];
+  assert.ok(hero.includes('Plan Step one: add redis then ship') && !hero.includes('**') && !hero.includes('##') && !hero.includes('---') && !hero.includes('`'), 'the hero excerpt is plain text');
+});
+
+test('line counts: rewriting a file the agent already wrote counts only the changed lines', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-rw-'));
+  const body = Array.from({ length: 50 }, (_, i) => `line ${i}`).join('\n');
+  put(path.join(home, '.claude/projects/p1/s.jsonl'), [
+    u('write it'),
+    ai([{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/x/app/a.js', content: body } }]),
+    u('change one line'),
+    ai([{ type: 'tool_use', id: 'w2', name: 'Write', input: { file_path: '/x/app/a.js', content: body.replace('line 7', 'line seven') } }]),
+  ]);
+  const [s] = extract(home, { agents: ['claude'] }).sessions;
+  assert.deepEqual(s.moments.map((m) => m.ai_lines), [50, 1]);
+});
+
+test('projects: an exact name wins over partial matches, and the name cannot escape the output folder', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-proj-'));
+  for (const [id, cwd] of [['s1', '/x/app'], ['s2', '/x/webapp']]) {
+    put(path.join(home, `.claude/projects/p/${id}.jsonl`), [{ ...u('hello there'), cwd, sessionId: id }]);
+  }
+  assert.deepEqual(extract(home, { project: 'app' }).sessions.map((s) => s.project), ['app']);
+  assert.deepEqual(extract(home, { project: 'APP' }).sessions.map((s) => s.project), ['app'], 'case does not matter');
+  assert.deepEqual(extract(home, { project: 'web' }).sessions.map((s) => s.project), ['webapp'], 'partial names still work');
+  const a = parseArgs(['extract', '--project', '../../etc']);
+  const rel = path.relative(path.join(a.here, '.you-decided'), a.out);
+  assert.ok(!rel.startsWith('..') && !path.isAbsolute(rel), `output stays inside .you-decided: ${a.out}`);
+});
