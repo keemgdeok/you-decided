@@ -33,8 +33,8 @@ npx github:keemgdeok/you-decided demo
 Files go to `.you-decided/` in your project, which git ignores.
 
 - `report.html`: every decision, with what the AI said, what you said and what happened
-- `card.png`: one decision as an image. Needs Chrome, Chromium or Edge
-- `decisions.json`: the data behind both. Edit it if you disagree
+- `card.png`: one decision as an image (needs Chrome, Chromium or Edge)
+- `decisions.json`: the data behind both, which you can edit
 
 Ask for a Markdown version to paste into a PR, or a share version without quotes and file paths.
 
@@ -48,11 +48,11 @@ The quotes are checked. The choice of decisions is the agent's judgment, so it c
 
 ## Before you run it
 
-- **Time and cost.** The first run reads only recent sessions. Run it again to continue from there. Runs of an earlier version took 41 seconds to 2.6 minutes, and $0.39 to $1.71 in Claude Code.
-- **Privacy.** The script sends nothing. Your agent does read the logs, so they go to your model provider like any other session.
-- **Sharing.** Masking works on patterns and can miss things. A share version still shows project names and decision summaries. Look before you post.
-- **Line counts** are estimates from the edits in the logs. A `+` means the log kept only part of them.
-- **Platforms.** Used on macOS. The tests also pass on Linux. Windows, and running the skill inside Antigravity, are untested.
+- **Time and cost:** The first run reads only recent sessions. Run it again to continue from there. Runs of an earlier version took 41 seconds to 2.6 minutes, and $0.39 to $1.71 in Claude Code.
+- **Privacy:** The script sends nothing. Your agent does read the logs, so they go to your model provider like any other session.
+- **Sharing:** Masking works on patterns and can miss things. A share version still shows project names and decision summaries. Look before you post.
+- **Line counts:** Estimates from the edits in the logs. A `+` means the log kept only part of them.
+- **Platforms:** Used on macOS. The tests also pass on Linux. Windows, and running the skill inside Antigravity, are untested.
 
 ## Development
 

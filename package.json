@@ -1,7 +1,7 @@
 {
   "name": "you-decided",
   "version": "0.1.0",
-  "description": "AI wrote the code. Here is what you decided. A decision log from your Claude Code, Codex and Antigravity sessions.",
+  "description": "Lists the decisions you made in past Claude Code, Codex and Antigravity sessions, with quotes from the logs",
   "type": "module",
   "bin": {
     "you-decided": "scripts/you-decided.mjs"

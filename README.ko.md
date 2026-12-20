@@ -32,9 +32,9 @@ npx github:keemgdeok/you-decided demo
 
 프로젝트의 `.you-decided/` 폴더에 생기고, git에는 올라가지 않습니다.
 
-- `report.html`: 결정마다 AI가 한 말, 내가 한 말, 결과를 보여 줍니다
-- `card.png`: 결정 하나를 담은 이미지입니다. Chrome, Chromium, Edge 중 하나가 필요합니다
-- `decisions.json`: 위 두 파일의 데이터입니다. 틀린 내용은 직접 고쳐도 됩니다
+- `report.html`: 결정마다 AI가 한 말, 내가 한 말, 결과
+- `card.png`: 결정 하나를 담은 이미지 (Chrome, Chromium, Edge 중 하나 필요)
+- `decisions.json`: 위 두 파일의 데이터, 직접 고쳐도 됨
 
 PR에 붙일 Markdown이나, 인용과 파일 경로를 뺀 공유용이 필요하면 에이전트에게 말하세요.
 
