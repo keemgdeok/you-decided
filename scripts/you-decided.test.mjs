@@ -147,19 +147,22 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(!html.includes('<script>alert') && html.includes('&lt;script&gt;'), 'escaped');
   const ticked = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: 'drop `<b>ops</b>`' }] }] }, c);
   assert.ok(ticked.includes('<code class="i">&lt;b&gt;ops&lt;/b&gt;</code>'), 'backticks become escaped inline code');
-  assert.ok(html.includes('판단은 내가 했다') && html.includes('AI의 권고를 뒤집었다'), 'labels follow lang');
+  assert.ok(html.includes('판단은 내가 했다') && html.includes('>뒤집음</span>'), 'labels follow lang');
   assert.ok(html.includes('<details>'), 'every decision is a row');
   assert.ok(html.includes('코드 2줄은 AI가 썼고') && html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the headline counts the lines the agent wrote and the waveform is drawn');
-  assert.ok(html.includes('AI에게 3번 말했고, 1번 거부했다') && renderCard(d, c, { share: true }).includes('1번 거부했다'), 'counts come straight from the logs, also on the share card');
-  assert.match(html, /가장 분명했던 결정[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
+  for (const page of [html, renderCard(d, c, { share: true })]) {
+    const stats = [...page.matchAll(/<span class="n">(\d+)<\/span><span class="w">([^<]+)/g)].map((m) => `${m[2]} ${m[1]}`);
+    assert.deepEqual(stats.slice(0, 3), ['메시지 3', '거부 1', '결정 1'], 'messages and blocks are counted from the logs, also on the share card');
+  }
+  assert.match(html, /<div class="vs"><div class="box">[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
   const card = renderCard(d, c);
   assert.ok(card.includes('I suggest Redis') && card.includes('1200px') && !/https?:/.test(card.replace(/content="[^"]*"/g, '')), 'card has the featured quotes and no network');
   assert.ok(!renderCard(d, c, { share: true }).includes('I suggest Redis'), 'share card has no quotes');
   assert.ok(!renderCard(d, c, { share: true }).includes('Redis 인메모리 캐시 제안'), 'share card hides ai_proposed in featured box');
-  assert.ok(card.includes('결정 1건, 인용 2개 모두 기록과 일치') && !html.includes('<footer'), 'the card counts checked quotes; the report has no footer');
+  assert.ok(card.includes('인용 2개 원문 대조') && !html.includes('<footer'), 'the card counts checked quotes; the report has no footer');
   const two = { ...d, projects: [{ ...d.projects[0], decisions: [d.projects[0].decisions[0], { ...d.projects[0].decisions[0], topic: 'Picked', type: 'scope', ai_quote: undefined, featured: true }] }] };
   assert.deepEqual(check(two, c), []);
-  assert.match(renderHtml(two, c), /가장 분명했던 결정<\/h3><div class="box">\s*<p class="topic">Picked/, 'featured wins over an override');
+  assert.match(renderHtml(two, c), /<div class="vs"><div class="box">\s*<p class="topic">Picked/, 'featured wins over an override');
   assert.ok(renderHtml(two, c).includes('Redis 인메모리 캐시 제안'), 'non-share featured box falls back to ai_proposed when ai_quote is absent');
   const keyed = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], key: true }] }] }, c);
   assert.ok(keyed.includes('class="r-override key"') && keyed.includes('핵심 1'), 'key decisions are marked and get a Key filter tab');
@@ -317,7 +320,7 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
   assert.ok(md.includes('# You Decided') && md.includes('The AI wrote 2 lines. I made the calls.'));
   assert.ok(md.includes('### Key Decisions') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
   assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
-  assert.ok(md.includes('1 decisions, all 2 quotes match the logs'));
+  assert.ok(md.includes('1 decision, 2 quotes checked against the logs') && md.includes('- **Override**: 1\n'));
   const sharedMd = renderMarkdown(d, c, { share: true });
   assert.ok(!sharedMd.includes('I suggest Redis') && !sharedMd.includes('Use Redis in memory') && !sharedMd.includes('아니, SQLite로 해') && !sharedMd.includes('src/cache.py'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-md-'));
@@ -613,4 +616,46 @@ test('show prints the first files a message led to and counts the rest, so pages
   const shown = showNew(out, { session: file });
   assert.match(shown, /^FILES: f0\.js, .*f9\.js \(\+2 more\)$/m);
   assert.equal(readExtract(out).sessions[0].moments[0].files.length, 12, 'the session file keeps all of them');
+});
+
+test('the waveform labels its own rows and each decision mark leads to that decision', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const ms = c.sessions[0].moments;
+  const dec = (topic, m) => ({ topic, type: 'direction', decided: 'x', quote: m.text, moments: [m.id] });
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [dec('A & B', ms[2]), dec('Second', ms[3])] }] };
+  for (const page of [renderHtml(d, c), renderCard(d, c)]) {
+    const fig = page.match(/<figure class="wave">[\s\S]*?<\/figure>/)[0];
+    assert.ok(fig.includes('<span>AI</span>') && fig.includes('<span>나</span>'));
+    assert.ok(!fig.includes('figcaption'), 'no sentence explains the picture');
+  }
+  const html = renderHtml(d, c);
+  const links = [...html.matchAll(/<a href="#([^"]+)"[^>]*><title>([^<]+)<\/title>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(links.map((l) => l[1]), ['A &amp; B', 'Second']);
+  for (const [id, topic] of links) assert.match(html, new RegExp(`<b>${topic}</b>[^\\n]*\\n\\s*<div class="more" id="${id}"`));
+  assert.ok(!renderCard(d, c).includes('<a '), 'the card is a picture, so it has no links');
+});
+
+test('an opened decision reads like the featured one: AI, me, outcome', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [{ topic: 'Cache', type: 'override', ai_proposed: 'Redis 제안', ai_quote: 'I suggest Redis', decided: 'SQLite', quote: 'SQLite로 해', outcome: '교체', moments: [c.sessions[0].moments[0].id] }] }] };
+  const more = renderHtml(d, c).match(/<div class="more"[\s\S]*?<\/details>/)[0];
+  assert.deepEqual([...more.matchAll(/<div class="line[^"]*"><span>([^<]+)/g)].map((m) => m[1]), ['AI', '나', '결과', '에이전트']);
+  assert.ok(!more.includes('Redis 제안'), 'the exact words replace the summary of them');
+});
+
+test('a line count from Antigravity is shown as a floor', () => {
+  const d = { lang: 'en', projects: [] };
+  assert.match(renderHtml(d, extract(fixture(), { agents: ['antigravity'] })), /The AI wrote \d+\+ lines/);
+  assert.match(renderHtml(d, extract(fixture(), { agents: ['claude'] })), /The AI wrote 2 lines/);
+});
+
+test('the card shows kinds as parts of the decision count, not as more totals', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const m = c.sessions[0].moments[0];
+  const dec = (type) => ({ topic: 't', type, decided: 'x', quote: m.text, ai_quote: m.before, moments: [m.id] });
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [dec('override'), dec('direction'), dec('direction')] }] };
+  assert.match(renderCard(d, c), /<span class="n">3<\/span><span class="w">결정<small>뒤집음 1, 방향 2<\/small><\/span>/);
+  assert.ok(!renderHtml(d, c).includes('<small>'), 'the report has filters for that');
+  const many = { lang: 'en', projects: [{ name: 'app', decisions: ['override', 'stop', 'correction', 'challenge', 'scope'].map(dec) }] };
+  assert.ok(renderCard(many, c).includes('<small>1 override, 1 correction, 1 challenge …</small>'), 'stops have their own row, and a cut list says so');
 });

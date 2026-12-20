@@ -12,7 +12,7 @@
 <p align="center">English | <a href="README.ko.md">한국어</a></p>
 
 <p align="center">
-  <img src="docs/demo.png" width="760" alt="A you-decided card: The AI wrote the code, I made the calls, with counts of overrides and corrections and the clearest call quoted side by side">
+  <img src="docs/demo.png" width="760" alt="A you-decided card: The AI wrote the code, I made the calls, with message and decision counts, one decision quoted side by side, and a waveform of AI output above my messages">
 </p>
 
 Your git history shows what changed, not who made the call.
@@ -80,8 +80,8 @@ On Codex, type `$you-decided`. Node 20 or newer is required.
 
 Everything lands in `.you-decided/` in your project:
 
-- `report.html`: a headline with the number of lines the AI wrote, a waveform of the whole project (gray for what the AI wrote, ticks for your messages, tall ticks for your decisions), a line counted straight from the logs by code (how many times you talked to the AI, stopped it and blocked it), how many times you overrode, corrected, stopped or steered the AI, the clearest call quoted side by side, and every decision in a list you can filter by type.
-- `card.png`: a 1200×630 card with the clearest verified call (use `--share` for `card-share.png` without quotes before posting publicly). It needs Chrome, Chromium or Edge; without one you get `card.html`.
+- `report.html`: a headline with the number of lines the AI wrote (with a `+` when a log is known to hold only part of them), your messages, stops and blocks counted from the logs by code, one decision quoted side by side, and a waveform with what the AI wrote above the line and your messages below it. Each long mark is a decision: click it to open what the AI said, what you said and what came of it. The full list can be filtered by type.
+- `card.png`: a 1200×630 card with that one decision (use `--share` for `card-share.png` without quotes before posting publicly). It needs Chrome, Chromium or Edge; without one you get `card.html`.
 - `decisions.json`: the decisions as plain JSON. Edit it and render again if you disagree.
 - `decisions.md` (with `--md`): clean Markdown for PR descriptions, retrospectives or portfolios.
 

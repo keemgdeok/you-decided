@@ -86,7 +86,7 @@ This is your judgment, from reading the exchange; the script only checks facts. 
       "moments": ["moment ids this decision rests on"],
       "date": "optional YYYY-MM-DD; defaults to the first moment",
       "key": "optional true: a decision a reader must see first",
-      "featured": "optional true on at most one decision: shown as the clearest call at the top and on the share card; without it an override that quotes the agent is picked"
+      "featured": "optional true on at most one decision: shown at the top and on the share card, so pick one whose two quotes a stranger to the project understands; without it an override that quotes the agent is picked"
     }]
   }]
 }
@@ -100,6 +100,7 @@ Rules:
 - Name projects by what they are, not by folder names like `scratch-2026-…`. Merge sessions of the same project.
 - Set `lang` to the user's language (`ko` or `en`; use `en` for any other) and write project `summary`, `topic`, `decided`, `ai_proposed`, `outcome` in that language. Quotes stay in the user's original words.
 - Write `topic`, `decided`, `ai_proposed` and `outcome` as short phrases: no closing period, no middle dot (·). Use a comma or "and" instead. One phrase per field; do not join two sentences with a period.
+- Write them the way the user would say it to a teammate: name the thing that changed ("keys, not IPs"), not its importance. Drop words such as key, clear, robust, comprehensive, 핵심적인, 명확한, 종합적으로.
 - Mark 1 to 5 decisions `"key": true` (at most 5 in the whole report): the ones a reader must see first, such as overriding the agent, catching its mistake, or a direction that shaped the project. Every decision still appears in the one-line list below.
 - Do not invent dates, commits, proposals or outcomes. If you do not know, leave the field out.
 - When adding to an existing `decisions.json`, keep its decisions and append the new ones.

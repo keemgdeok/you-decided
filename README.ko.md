@@ -12,7 +12,7 @@
 <p align="center"><a href="README.md">English</a> | 한국어</p>
 
 <p align="center">
-  <img src="docs/demo.png" width="760" alt="you-decided 카드: 코드는 AI가 썼고 판단은 내가 했다, 뒤집고 바로잡은 횟수와 가장 분명했던 결정의 AI 원문과 내 원문">
+  <img src="docs/demo.png" width="760" alt="you-decided 카드: 코드는 AI가 썼고 판단은 내가 했다, 메시지와 결정 수, 대표 결정의 AI 원문과 내 원문, AI가 쓴 양과 내 메시지를 위아래로 그린 파형">
 </p>
 
 git 기록에는 무엇이 바뀌었는지만 남고, 누가 그렇게 정했는지는 남지 않습니다.
@@ -80,8 +80,8 @@ Codex에서는 `$you-decided`를 입력합니다. Node 20 이상이 필요합니
 
 모두 프로젝트 안 `.you-decided/`에 생깁니다.
 
-- `report.html`: AI가 쓴 코드 줄 수를 넣은 헤드라인, 프로젝트 전체를 그린 파형(회색은 AI가 쓴 양, 아래 선은 내 메시지, 긴 선은 내 결정), 코드가 기록에서 바로 센 숫자(AI에게 말한 횟수, 멈춘 횟수, 거부한 실행 수), AI를 뒤집고 바로잡고 멈추고 이끈 횟수, 가장 분명했던 결정의 AI 원문과 내 원문, 유형별로 거를 수 있는 전체 결정 목록
-- `card.png`: 가장 분명했던 검증 결정을 담은 1200×630 카드(외부 공개 시 인용을 빼려면 `--share`로 `card-share.png` 생성). Chrome, Chromium, Edge 중 하나가 필요하고, 없으면 `card.html`이 생깁니다
+- `report.html`: AI가 쓴 코드 줄 수를 넣은 헤드라인, 코드가 기록에서 센 메시지·중단·거부 횟수, 대표 결정 하나의 AI 원문과 내 원문, 그리고 파형(위는 AI가 쓴 양, 아래는 내 메시지). 긴 선은 결정이고, 누르면 AI가 한 말과 내가 한 말, 결과가 펼쳐집니다. 전체 목록은 유형별로 거를 수 있습니다. 기록에 일부만 남는 에이전트의 줄 수에는 `+`가 붙습니다
+- `card.png`: 대표 결정을 담은 1200×630 카드(외부 공개 시 인용을 빼려면 `--share`로 `card-share.png` 생성). Chrome, Chromium, Edge 중 하나가 필요하고, 없으면 `card.html`이 생깁니다
 - `decisions.json`: 결정을 담은 JSON. 동의하지 않으면 고치고 다시 렌더하면 됩니다
 - `decisions.md` (`--md` 옵션): PR 본문, 회고, 포트폴리오에 바로 붙여 넣을 수 있는 Markdown 요약
 
