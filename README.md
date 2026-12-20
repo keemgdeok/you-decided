@@ -10,15 +10,11 @@ Git records that the limiter is keyed by API key. It doesn't record that the age
 
 ## Use
 
-You need Node 20 or newer.
-
 ```bash
-# Claude Code
-git clone https://github.com/keemgdeok/you-decided ~/.claude/skills/you-decided
-
-# Codex
-git clone https://github.com/keemgdeok/you-decided ~/.codex/skills/you-decided
+npx skills add keemgdeok/you-decided -g
 ```
+
+This uses the [skills](https://github.com/vercel-labs/skills) installer, which needs Node 22.20 or newer. On Node 20, clone the repository into `~/.claude/skills/you-decided` or `~/.codex/skills/you-decided` instead.
 
 Open a project you built with an agent and type `/you-decided` (`$you-decided` in Codex).
 
@@ -48,7 +44,7 @@ The quotes are checked. The choice of decisions is the agent's judgment, so it c
 
 ## Before you run it
 
-- **Time and cost:** The first run reads only recent sessions. Run it again to continue from there. Runs of an earlier version took 41 seconds to 2.6 minutes, and $0.39 to $1.71 in Claude Code.
+- **Time and cost:** The first run reads only recent sessions. Run it again to continue from there. Two first runs over 47 messages took 67 and 87 seconds, and cost $0.90 and $1.02 in Claude Code with Opus 5.5.
 - **Privacy:** The script sends nothing. Your agent does read the logs, so they go to your model provider like any other session.
 - **Sharing:** Masking works on patterns and can miss things. A share version still shows project names and decision summaries. Look before you post.
 - **Line counts:** Estimates from the edits in the logs. A `+` means the log kept only part of them.
