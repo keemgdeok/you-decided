@@ -58,15 +58,39 @@ function newSince(s, cited) {
 }
 
 const SESSION_FILE = new RegExp(`^(?:${Object.keys(READERS).join('|')})-.+\\.json$`);
+const citedIn = (d) => new Set(d.projects.flatMap((p) => [p?.decisions ?? []].flat().flatMap((x) => x?.moments ?? [])));
+const byTime = (a, b) => String(a.ts).localeCompare(String(b.ts));
+
+// Agents delete old logs and filters hide them, so moments that decisions cite are carried over from the last extract.
+function keepCited(sdir, sessions, cited) {
+  const found = new Set(sessions.flatMap((s) => s.moments.map((m) => m.id)));
+  const out = [...sessions];
+  for (const f of ls(sdir)) {
+    if (!f.isFile() || !SESSION_FILE.test(f.name)) continue;
+    let old;
+    try { old = JSON.parse(fs.readFileSync(path.join(sdir, f.name), 'utf8')); } catch { continue; }
+    const kept = (old.moments ?? []).filter((m) => cited.has(m.id) && !found.has(m.id));
+    if (!kept.length) continue;
+    const at = out.findIndex((s) => s.agent === old.agent && s.session === old.session);
+    if (at < 0) out.push({ ...old, moments: kept });
+    else out[at] = { ...out[at], moments: [...kept, ...out[at].moments].sort(byTime) };
+  }
+  return out.sort((a, b) => String(a.started).localeCompare(String(b.started)));
+}
+
 export function writeExtract(dir, c) {
   const sdir = path.join(dir, 'sessions');
   fs.mkdirSync(sdir, { recursive: true });
-  for (const f of ls(sdir)) if (f.isFile() && SESSION_FILE.test(f.name)) fs.rmSync(path.join(sdir, f.name));
-  let cited = new Set();
-  try {
-    const d = readJson(path.join(dir, 'decisions.json'), '');
-    cited = new Set([...d.projects.flatMap((p) => (p.decisions ?? []).flatMap((x) => x.moments ?? [])), ...(d.reviewed ?? [])]);
-  } catch {}
+  let cited = new Set(), reviewed = [];
+  const file = path.join(dir, 'decisions.json');
+  if (fs.existsSync(file)) {
+    const d = readJson(file, 'decisions.json cannot be read');
+    if (!Array.isArray(d?.projects)) throw new Error('decisions.json needs a "projects" list. Fix it before running extract.');
+    cited = citedIn(d);
+    reviewed = [d.reviewed ?? []].flat();
+  }
+  c = { ...c, sessions: keepCited(sdir, c.sessions, cited) };
+  cited = new Set([...cited, ...reviewed]);
   const used = new Set();
   const index = { generated: c.generated, sessions: c.sessions.map((s) => {
     const base = sessionFile(s).replace(/\.json$/, '');
@@ -79,6 +103,7 @@ export function writeExtract(dir, c) {
       moments: s.moments.length, chars: body.length, ...newSince(s, cited) };
   }) };
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index, null, 1));
+  for (const f of ls(sdir)) if (f.isFile() && SESSION_FILE.test(f.name) && !used.has(f.name)) fs.rmSync(path.join(sdir, f.name));
   return index;
 }
 
@@ -118,11 +143,33 @@ export function readExtract(dir) {
   return { generated: index.generated, sessions: index.sessions.map((e) => readJson(path.join(dir, e.file), `${e.file} is missing. Run extract again.`)) };
 }
 
-export function render(inDir, outDir, { share = false, png = true, md = false } = {}) {
-  const c = readExtract(inDir);
+// Swaps each extracted moment for the one in the raw log, so an edited copy cannot pass the check.
+function withRaw(c, raw, cited) {
+  const key = (s) => `${s.agent}:${s.session}`;
+  const logs = new Map();
+  for (const s of raw.sessions) logs.set(key(s), [...(logs.get(key(s)) ?? []), ...s.moments]);
+  let unverified = 0;
+  const errors = [];
+  const sessions = c.sessions.map((s) => {
+    const log = logs.get(key(s));
+    if (!log) { unverified += s.moments.filter((m) => cited.has(m.id)).length; return s; }
+    return { ...s, moments: s.moments.flatMap((m) => {
+      const r = log.find((x) => x.ts === m.ts && x.kind === m.kind && x.text === m.text && x.before === m.before);
+      if (r) return [{ ...r, id: m.id }];
+      if (cited.has(m.id)) errors.push(`moment ${m.id} does not match the raw log. Run extract again`);
+      return [];
+    }) };
+  });
+  return { c: { ...c, sessions }, errors, unverified };
+}
+
+export function render(inDir, outDir, { share = false, png = true, md = false, raw } = {}) {
+  let c = readExtract(inDir);
   const d = readJson(path.join(inDir, 'decisions.json'),
     `No decisions yet in ${inDir}. Ask your agent: "who decided? write my decision log" (see SKILL.md). To see a sample report, run: you-decided demo`);
-  const errors = check(d, c);
+  let errors = [], unverified = 0;
+  if (raw && Array.isArray(d?.projects)) ({ c, errors, unverified } = withRaw(c, raw, citedIn(d)));
+  if (!errors.length) errors = check(d, c);
   if (errors.length) throw new Error(`decisions.json failed ${errors.length} check(s):\n  - ${errors.join('\n  - ')}`);
   prepareOut(outDir);
   const html = path.join(outDir, share ? 'report-share.html' : 'report.html');
@@ -135,7 +182,7 @@ export function render(inDir, outDir, { share = false, png = true, md = false } 
     markdown = path.join(outDir, share ? 'decisions-share.md' : 'decisions.md');
     fs.writeFileSync(markdown, renderMarkdown(d, c, { share }));
   }
-  return { html, card: image ?? card, ...(markdown ? { markdown } : {}) };
+  return { html, card: image ?? card, unverified, ...(markdown ? { markdown } : {}) };
 }
 
 export function keepOutOfGit(dir) {

@@ -3,6 +3,7 @@
 <p align="center"><strong>AI wrote the code. Here's what <em>you</em> decided.</strong></p>
 
 <p align="center">
+  <a href="https://github.com/keemgdeok/you-decided/actions/workflows/test.yml"><img src="https://github.com/keemgdeok/you-decided/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/reads-Claude%20Code%2C%20Codex%2C%20Antigravity-111111?style=flat-square" alt="Reads Claude Code, Codex and Antigravity logs">
   <img src="https://img.shields.io/badge/dependencies-0-111111?style=flat-square" alt="Zero dependencies">
   <img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license">
@@ -17,7 +18,15 @@
 Your git history shows what changed, not who made the call.
 When an agent writes most of the code, what's still yours is the judgment: the direction you picked, the advice you turned down, the scope you cut, the command you stopped.
 
-Type `/you-decided` in a project. It reads your local Claude Code, Codex and Antigravity logs and gives you those calls in your own words, next to what the AI said.
+And it disappears: Claude Code [deletes its transcripts after 30 days](https://code.claude.com/docs/en/data-usage) by default.
+
+`you-decided` reads your local Claude Code, Codex and Antigravity logs and keeps those calls, in your own words, next to what the AI said.
+
+```bash
+npx github:keemgdeok/you-decided
+```
+
+Run it inside a project you built with an agent. A few seconds, no API key, 0 tokens, nothing leaves your machine. You get a card with your numbers, safe to share. For the quoted calls in the card above, [add the skill](#full-decision-log-verified-ai-vs-me-quotes).
 
 | What `git log` keeps | What `you-decided` keeps |
 |---|---|
@@ -31,7 +40,7 @@ You can paste a log into Claude and ask "what did I decide?". You'll get a plaus
 
 | | Asking your agent | you-decided |
 |---|---|---|
-| Quotes | Paraphrased, sometimes invented | Checked word for word against the raw log, or the report isn't drawn |
+| Quotes | Paraphrased, sometimes invented | Checked word for word against your logs by code, or the report isn't drawn |
 | What the AI said | Remembered loosely | Its own words from just before your reply |
 | Which logs | The ones you paste | Every Claude Code, Codex and Antigravity session that touched this project, found by the files they edited |
 | How much | What fits in one context | Months, read in pages, picking up where the last run stopped |
@@ -41,35 +50,29 @@ You can paste a log into Claude and ask "what did I decide?". You'll get a plaus
 
 ## Try it in seconds (no API key, 0 tokens)
 
-From a local checkout of this repository, link it once (`npm link`) or run the script directly inside any project you worked on with Claude Code, Codex or Antigravity (or pass `--all` for every project):
-
 ```bash
-node /path/to/you-decided/scripts/you-decided.mjs
+npx github:keemgdeok/you-decided          # the project you are in
+npx github:keemgdeok/you-decided --all    # every project
+npx github:keemgdeok/you-decided demo     # a sample report from made-up data, your logs untouched
 ```
 
-With zero LLM calls, it reads your local logs in a few seconds and generates a share-safe summary card (`quick-card.png`, without raw log excerpts) and a local report (`quick-report.html`): approximate lines the AI wrote, how many times you talked to, stopped or blocked it, a waveform of your sessions, and the tool calls you blocked or interrupted.
-
-Want to look first without touching your logs? Run `node /path/to/you-decided/scripts/you-decided.mjs demo` for a sample report built from made-up data.
+With zero LLM calls, it generates a share-safe summary card (`quick-card.png`, without raw log excerpts) and a local report (`quick-report.html`): approximate lines the AI wrote, how many times you talked to, stopped or blocked it, a waveform of your sessions, and the tool calls you blocked or interrupted.
 
 ## Full decision log (verified AI-vs-Me quotes)
 
 To also extract and verify every override, correction, challenge and scope call side by side with what the AI said, install it as an agent skill.
 
-From a local checkout of this repository, link (or copy) it into your agent's skills folder:
-
 Claude Code:
 
 ```bash
-ln -s "$(pwd)" ~/.claude/skills/you-decided
+git clone https://github.com/keemgdeok/you-decided ~/.claude/skills/you-decided
 ```
 
 Codex:
 
 ```bash
-ln -s "$(pwd)" ~/.codex/skills/you-decided
+git clone https://github.com/keemgdeok/you-decided ~/.codex/skills/you-decided
 ```
-
-(Or clone the repository directly into `~/.claude/skills/you-decided` / `~/.codex/skills/you-decided`.)
 
 Then, inside a project:
 
@@ -89,7 +92,7 @@ Everything lands in `.you-decided/` in your project:
 - `decisions.json`: the decisions as plain JSON. Edit it and render again if you disagree.
 - `decisions.md` (with `--md`): clean Markdown for PR descriptions, retrospectives or portfolios.
 
-Run it again later and it reads only what's new.
+Run it again later and it reads only what's new. The moments your decisions cite are kept, so the log still renders after your agent deletes the original transcripts.
 Add `--share` (or ask your agent for a share version) to leave out quotes, AI proposals and file paths. Add `--md` to also write `decisions.md` (or `decisions-share.md`).
 
 ## Tested on
@@ -108,7 +111,7 @@ Running it as a skill inside Antigravity, and on Windows or Linux, is not tested
 
 ## Why you can trust it
 
-Your agent writes the summaries. Plain code checks them against the raw logs, and the report is not drawn until every check passes. It rejects:
+Your agent writes the summaries. Plain code reads the raw logs again, checks every quote against them, and does not draw the report until every check passes. Secrets are masked and very long messages are cut before that comparison. If your agent has already deleted a log, the copy saved at extract time is used instead, and render tells you how many moments that covers. It rejects:
 
 - a quote you never wrote
 - a decision with no quote
@@ -122,7 +125,7 @@ Each rule has a test.
 
 ## Privacy
 
-- The script makes no network calls, and the report blocks outside requests with a Content-Security-Policy.
+- The script makes no network calls (`npx` itself downloads the package), and the report blocks outside requests with a Content-Security-Policy.
 - Common API keys and tokens (OpenAI, Anthropic, Stripe, Google, GitHub, GitLab, npm, HuggingFace, AWS, Slack, JWT, Bearer/Basic auth headers, URL passwords, private keys), email addresses, IP addresses and your home folder are masked before anything is written. Pattern-based masking is best-effort, so still review output or use `--share` before posting.
 - To judge, your agent reads your logs, the same as in any session with that model provider.
 - Every output folder (default `.you-decided/` or `--out DIR`) gets its own `.gitignore` (`*`), and non-empty folders not created by `you-decided` are refused, so git skips the output and your project files are never touched.
@@ -157,8 +160,11 @@ Nothing leaves your machine except what your agent already sends its model. Use 
 ## Develop
 
 ```bash
+git clone https://github.com/keemgdeok/you-decided && cd you-decided
 npm test
 ```
+
+No dependencies to install. Got a log it reads wrong? Open an issue with a made-up snippet, not your real log.
 
 ## License
 

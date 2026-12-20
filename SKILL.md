@@ -1,7 +1,7 @@
 ---
 name: you-decided
 description: Build a log of what the human engineer decided and owned while working with coding agents (Claude Code, Codex, Antigravity), per project and feature, from local session logs, as a fixed-layout HTML report. Use when the user asks what they decided, for a decision log, for evidence of their own judgment for a portfolio, review or PR, for a work journal from agent sessions, or says "who decided".
-allowed-tools: Bash(node *you-decided.mjs *), Read(./.you-decided/**), Write(./.you-decided/**), Edit(./.you-decided/**), Read(~/.you-decided/**), Write(~/.you-decided/**), Edit(~/.you-decided/**)
+allowed-tools: Bash(node *you-decided.mjs *), Read(./.you-decided/**), Write(./.you-decided/**/decisions.json), Edit(./.you-decided/**/decisions.json), Read(~/.you-decided/**), Write(~/.you-decided/**/decisions.json), Edit(~/.you-decided/**/decisions.json)
 ---
 
 # you-decided
@@ -19,10 +19,10 @@ Run it from the user's project folder:
 node <this skill's folder>/scripts/you-decided.mjs extract [--all | --project NAME] [--since YYYY-MM-DD] [--agent claude,codex,antigravity]
 ```
 
-It prints its working folder `DIR` (default `.you-decided/` in the project; every output folder gets a `.gitignore` of `*`, and non-empty folders not created by `you-decided` are refused, so git ignores the folder and existing files are never touched). Write only inside `DIR`. If writing there fails, stop and tell the user; never write the results anywhere else. It writes `DIR/index.json` and one file per session in `DIR/sessions/`.
+It prints its working folder `DIR` (default `.you-decided/` in the project; every output folder gets a `.gitignore` of `*`, and non-empty folders not created by `you-decided` are refused, so git ignores the folder and existing files are never touched). Write only `DIR/decisions.json`; never edit `index.json` or `sessions/`, since render compares them with the raw logs. If writing there fails, stop and tell the user; never write the results anywhere else. It writes `DIR/index.json` and one file per session in `DIR/sessions/`.
 Pass the same scope options to `render`, or pass `--out DIR` to both.
 The index lists each session's `file`, `agent`, `project`, dates, number of `moments`, size in `chars`, `done_until` (time of the last moment `decisions.json` cites, or null) and `new_moments` (how many came after it).
-Each session file has `moments`: `id`, `ts`, `kind` (prompt, interrupt, reject), `text` (the user's words), `before` (what the agent said or tried just before), `files` and `commits` (what changed right after).
+Each session file has `moments`: `id`, `ts`, `kind` (prompt, choice, interrupt, reject), `text` (the user's words; for `choice`, the answer they gave to a question the agent asked, with the question and its options in `before`), `before` (what the agent said or tried just before), `files` and `commits` (what changed right after).
 
 Then read what is new, using only this script; do not read the files with other shell commands (cat, grep, node -e), since those stop to ask the user for permission:
 
@@ -74,7 +74,8 @@ Go through the sessions one at a time, project by project. Moments already judge
 
 Rules:
 - A decision is a choice the human made that changed the work: picked a direction, overrode the agent, cut or set scope, corrected or challenged the agent, approved a risky step, stopped or rejected an action. Plain questions, thanks and small talk are not decisions. Leave them out.
-- `override`: the user chose against what the agent recommended. Use it only when `before` shows that recommendation, and copy that recommendation into `ai_quote`.
+- `override`: the user chose against what the agent recommended. Use it only when `before` shows that recommendation, and copy that recommendation into `ai_quote`. A `choice` that passes over an option marked `(Recommended)` is an override: quote that option.
+- A `choice` is a decision when the answer changed the work. The label was the agent's wording, so say in `decided` that the user picked it.
 - Every decision except `stop` and `rejection` needs a `quote`: the user's own words from a cited moment, copied exactly (whitespace may differ), at least 8 characters long (or the entire message when shorter). No quote, no decision. `moments` and `evidence` must be JSON arrays, and `evidence` may only list files and commits from the cited moments. The render step rejects anything else.
 - Name projects by what they are, not by folder names like `scratch-2026-…`. Merge sessions of the same project.
 - Set `lang` to the user's language (`ko` or `en`; use `en` for any other) and write project `summary`, `topic`, `decided`, `ai_proposed`, `outcome` in that language. Quotes stay in the user's original words.
@@ -90,7 +91,8 @@ Rules:
 node <this skill's folder>/scripts/you-decided.mjs render [--all | --project NAME | --out DIR] [--share] [--md] [--no-open]
 ```
 
-If the check fails, fix `decisions.json` as the errors say and run render again.
+If the check fails, fix `decisions.json` as the errors say and run render again. If it says a moment is unknown or does not match the raw log, run extract again first; never delete an earlier decision just to make the check pass. If one still fails, tell the user which.
+If render prints a note about logs that are gone, pass it on to the user.
 Render also writes a 1200×630 share card, `card.png` when Chrome, Chromium or Edge is installed, else `card.html`. Its top decision is an override that quotes the agent, else a key decision. Tell the user where the report and the card are.
 `--share` writes `report-share.html` and `card-share.png` without quotes, AI proposals or file paths; offer it when the user wants to post the result.
 `--md` also writes `decisions.md` (or `decisions-share.md` with `--share`) formatted for PR descriptions, retrospectives or portfolios.

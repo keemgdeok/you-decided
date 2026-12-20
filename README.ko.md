@@ -3,6 +3,7 @@
 <p align="center"><strong>코드는 AI가 썼습니다. 결정은 <em>당신</em>이 했습니다.</strong></p>
 
 <p align="center">
+  <a href="https://github.com/keemgdeok/you-decided/actions/workflows/test.yml"><img src="https://github.com/keemgdeok/you-decided/actions/workflows/test.yml/badge.svg" alt="테스트"></a>
   <img src="https://img.shields.io/badge/reads-Claude%20Code%2C%20Codex%2C%20Antigravity-111111?style=flat-square" alt="Claude Code, Codex, Antigravity 기록 지원">
   <img src="https://img.shields.io/badge/dependencies-0-111111?style=flat-square" alt="의존성 없음">
   <img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT 라이선스">
@@ -17,7 +18,15 @@
 git 기록에는 무엇이 바뀌었는지만 남고, 누가 그렇게 정했는지는 남지 않습니다.
 에이전트가 코드 대부분을 쓰는 지금, 여전히 당신 몫인 것은 판단입니다. 고른 방향, 거절한 조언, 잘라낸 범위, 멈춘 명령이 그렇습니다.
 
-프로젝트에서 `/you-decided`를 입력하세요. PC에 있는 Claude Code, Codex, Antigravity 기록을 읽어, 그 판단들을 당신이 실제로 한 말 그대로 AI가 한 말 옆에 보여 줍니다.
+게다가 그 기록은 사라집니다. Claude Code는 기본적으로 [30일이 지난 대화 기록을 지웁니다](https://code.claude.com/docs/en/data-usage).
+
+`you-decided`는 PC에 있는 Claude Code, Codex, Antigravity 기록을 읽어, 그 판단들을 당신이 실제로 한 말 그대로 AI가 한 말 옆에 남깁니다.
+
+```bash
+npx github:keemgdeok/you-decided
+```
+
+에이전트와 함께 만든 프로젝트 안에서 실행하세요. 몇 초면 끝나고, API 키도 토큰도 들지 않으며, 아무것도 PC 밖으로 나가지 않습니다. 당신의 숫자가 담긴, 공유해도 안전한 카드가 나옵니다. 위 카드처럼 인용까지 담으려면 [스킬을 설치](#전체-결정-로그-ai-원문-vs-내-원문-검증)하세요.
 
 | `git log`에 남는 것 | `you-decided`에 남는 것 |
 |---|---|
@@ -31,7 +40,7 @@ git 기록에는 무엇이 바뀌었는지만 남고, 누가 그렇게 정했는
 
 | | 에이전트에게 묻기 | you-decided |
 |---|---|---|
-| 인용 | 바꿔 말하거나 지어내기도 함 | 원본 기록과 글자 단위로 대조하고, 틀리면 리포트를 만들지 않음 |
+| 인용 | 바꿔 말하거나 지어내기도 함 | 코드가 내 기록과 글자 단위로 대조하고, 틀리면 리포트를 만들지 않음 |
 | AI가 한 말 | 대충 기억함 | 당신이 답하기 직전 AI가 실제로 쓴 문장 |
 | 어떤 기록 | 붙여 넣은 것만 | 이 프로젝트 파일을 건드린 Claude Code, Codex, Antigravity 세션 전부 |
 | 얼마나 | 한 번에 들어가는 만큼 | 몇 달치를 쪽 단위로 읽고, 지난번 멈춘 곳부터 이어서 |
@@ -41,35 +50,29 @@ git 기록에는 무엇이 바뀌었는지만 남고, 누가 그렇게 정했는
 
 ## 몇 초 만에 먼저 해 보기 (API 키·토큰 0원)
 
-이 저장소를 내려받은 뒤 한 번 연결(`npm link`)하거나, Claude Code, Codex, Antigravity로 작업한 프로젝트 폴더 안에서 스크립트를 바로 실행하세요(전체 프로젝트는 `--all`):
-
 ```bash
-node /path/to/you-decided/scripts/you-decided.mjs
+npx github:keemgdeok/you-decided          # 지금 있는 프로젝트
+npx github:keemgdeok/you-decided --all    # 모든 프로젝트
+npx github:keemgdeok/you-decided demo     # 지어낸 데이터로 만든 예시, 내 기록은 건드리지 않음
 ```
 
-LLM 호출 없이 몇 초 만에 로컬 기록을 읽어 공유용으로 안전한 요약 카드(`quick-card.png`, 원문 발췌 제외)와 로컬 리포트(`quick-report.html`)를 만들어 줍니다. AI가 쓴 대략적인 코드 줄 수, 대화·중단·거부 횟수, 세션 파형, 실제로 막거나 멈춘 순간이 바로 나옵니다.
-
-내 기록을 건드리지 않고 먼저 구경하려면 `node /path/to/you-decided/scripts/you-decided.mjs demo`를 실행하세요. 지어낸 예시 데이터로 만든 리포트가 열립니다.
+LLM 호출 없이 공유용으로 안전한 요약 카드(`quick-card.png`, 원문 발췌 제외)와 로컬 리포트(`quick-report.html`)를 만들어 줍니다. AI가 쓴 대략적인 코드 줄 수, 대화·중단·거부 횟수, 세션 파형, 실제로 막거나 멈춘 순간이 바로 나옵니다.
 
 ## 전체 결정 로그 (AI 원문 vs 내 원문 검증)
 
 AI를 뒤집고 바로잡고 범위를 잘라낸 결정 원문까지 모두 뽑아 대조하려면 에이전트 스킬로 설치하세요.
 
-이 저장소 폴더에서 에이전트의 스킬 폴더로 심볼릭 링크를 걸거나 복사하세요:
-
 Claude Code:
 
 ```bash
-ln -s "$(pwd)" ~/.claude/skills/you-decided
+git clone https://github.com/keemgdeok/you-decided ~/.claude/skills/you-decided
 ```
 
 Codex:
 
 ```bash
-ln -s "$(pwd)" ~/.codex/skills/you-decided
+git clone https://github.com/keemgdeok/you-decided ~/.codex/skills/you-decided
 ```
-
-(원격 저장소에서 바로 받으려면 `~/.claude/skills/you-decided` 또는 `~/.codex/skills/you-decided`로 `git clone`하면 됩니다.)
 
 그다음 프로젝트 안에서:
 
@@ -89,7 +92,7 @@ Codex에서는 `$you-decided`를 입력합니다. Node 20 이상이 필요합니
 - `decisions.json`: 결정을 담은 JSON. 동의하지 않으면 고치고 다시 렌더하면 됩니다
 - `decisions.md` (`--md` 옵션): PR 본문, 회고, 포트폴리오에 바로 붙여 넣을 수 있는 Markdown 요약
 
-나중에 다시 실행하면 새로 생긴 것만 읽습니다.
+나중에 다시 실행하면 새로 생긴 것만 읽습니다. 결정이 인용한 순간은 따로 보관하므로, 에이전트가 원본 기록을 지운 뒤에도 리포트를 만들 수 있습니다.
 `--share`를 붙이면(에이전트에게 공유용을 달라고 해도 됩니다) 인용, AI 제안, 파일 경로를 뺍니다. `--md`를 붙이면 `decisions.md`(공유용은 `decisions-share.md`)도 함께 생성합니다.
 
 ## 실제로 돌려 본 결과
@@ -108,7 +111,7 @@ Antigravity 안에서 스킬로 실행하는 것과 Windows, Linux는 아직 검
 
 ## 믿을 수 있는 이유
 
-요약은 에이전트가 쓰지만, 일반 코드가 원본 기록과 대조하고 모든 검사를 통과해야 리포트를 만듭니다. 막는 경우는 다음과 같습니다.
+요약은 에이전트가 쓰지만, 일반 코드가 원본 기록을 다시 읽어 모든 인용을 대조하고, 전부 통과해야 리포트를 만듭니다. 대조 전에 비밀 값은 가리고 아주 긴 메시지는 자릅니다. 에이전트가 원본 기록을 이미 지웠다면 추출할 때 저장한 사본과 대조하고, 그런 순간이 몇 개인지 알려 줍니다. 막는 경우는 다음과 같습니다.
 
 - 하지 않은 말을 인용
 - 인용 없는 결정
@@ -122,7 +125,7 @@ Antigravity 안에서 스킬로 실행하는 것과 Windows, Linux는 아직 검
 
 ## 개인정보
 
-- 스크립트는 네트워크 호출을 하지 않고, 리포트도 Content-Security-Policy로 외부 요청을 막습니다.
+- 스크립트는 네트워크 호출을 하지 않고(`npx`가 패키지를 내려받는 것은 제외), 리포트도 Content-Security-Policy로 외부 요청을 막습니다.
 - 흔한 API 키·토큰(OpenAI, Anthropic, Stripe, Google, GitHub, GitLab, npm, HuggingFace, AWS, Slack, JWT, Bearer/Basic 인증 헤더, URL 비밀번호, 개인키), 이메일, IP 주소, 홈 폴더 경로는 파일로 쓰기 전에 가립니다. 패턴 기반 마스킹은 완벽할 수 없으므로 외부에 올리기 전에 확인하거나 `--share`를 쓰세요.
 - 판단 단계에서는 에이전트가 기록을 읽습니다. 평소 그 모델을 쓸 때와 같습니다.
 - 모든 출력 폴더(기본 `.you-decided/` 및 `--out DIR`)에 `*` 한 줄짜리 `.gitignore`를 만들고, `you-decided`가 만들지 않은 비어 있지 않은 폴더는 거부하므로 git 노출이나 기존 파일 삭제가 일어나지 않습니다.
@@ -157,8 +160,11 @@ AI는 고르고 요약만 합니다. 인용과 근거는 코드가 검사하고,
 ## 개발
 
 ```bash
+git clone https://github.com/keemgdeok/you-decided && cd you-decided
 npm test
 ```
+
+설치할 의존성은 없습니다. 잘못 읽는 기록이 있으면 이슈로 알려 주세요. 실제 기록 대신 지어낸 예시를 붙여 주세요.
 
 ## 라이선스
 

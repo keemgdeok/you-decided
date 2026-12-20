@@ -144,10 +144,15 @@ function finish(s) {
   return s;
 }
 
+// Text the agent app injects comes in tags like <command-name>; a message that opens with plain HTML is the user's.
 const spoken = (t) => {
-  t = String(t ?? '').replace(/<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, '[pasted]').trim();
-  return t.startsWith('<') ? '' : t;
+  t = String(t ?? '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').replace(/<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, '[pasted]').trim();
+  return /^<[a-z]+[-_][\w-]*[\s>]/i.test(t) ? '' : t;
 };
+
+const isHuman = (e) => !e.isMeta && (!e.origin?.kind || e.origin.kind === 'human');
+const asked = (questions) => questions.map((q) => [q?.question, ...(q?.options ?? []).map((o) => `- ${o?.label}${o?.description ? `: ${o.description}` : ''}`)].join('\n')).join('\n\n');
+const answersIn = (t) => [...t.matchAll(/"[^"]*"="([^"]*)"/g)].map((m) => m[1]);
 
 export function readClaude(home) {
   const out = [];
@@ -156,11 +161,17 @@ export function readClaude(home) {
     for (const f of ls(path.join(root, p.name)).filter((d) => d.name.endsWith('.jsonl'))) {
       const s = newSession('claude', f.name.replace(/\.jsonl$/, ''));
       let lastText = '';
-      const tools = {};
+      const tools = {}, questions = {};
       for (const e of jsonl(path.join(root, p.name, f.name))) {
         if (e.isSidechain) continue;
         if (e.cwd) s.cwd ||= e.cwd;
         const c = e.message?.content;
+        const a = e.attachment;
+        if (e.type === 'attachment' && a?.type === 'queued_command' && a.commandMode === 'prompt' && isHuman(a)) {
+          const said = spoken(textOf(a.prompt));
+          if (said) addMoment(s, e.timestamp, 'prompt', said, lastText);
+          continue;
+        }
         if (e.type === 'assistant' && Array.isArray(c)) {
           for (const b of c) {
             if (b.type === 'text' && b.text?.trim()) { lastText = b.text; wrote(s, b.text); }
@@ -179,13 +190,14 @@ export function readClaude(home) {
               if (code) wrote(s, '', code);
             }
             tools[b.id] = `${b.name}: ${i.description ?? i.command ?? i.file_path ?? i.url ?? ''}`;
+            if (b.name === 'AskUserQuestion' && Array.isArray(i.questions)) questions[b.id] = asked(i.questions);
             if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(b.name)) touch(s, i.file_path ?? i.notebook_path);
             if (b.name === 'Bash' && i.command) shell(s, i.command, e.cwd);
           }
           continue;
         }
         if (e.type !== 'user') continue;
-        const human = !e.isMeta && !e.isCompactSummary && (!e.origin?.kind || e.origin.kind === 'human');
+        const human = !e.isCompactSummary && isHuman(e);
         if (Array.isArray(c) && human && !c.some((b) => b.type === 'tool_result')) {
           const said = c.filter((b) => b.type === 'text').map((b) => spoken(b.text)).filter((t) => t && !/^\[Request interrupted/.test(t)).join('\n');
           if (said) { addMoment(s, e.timestamp, 'prompt', said, lastText); continue; }
@@ -196,6 +208,9 @@ export function readClaude(home) {
             if (b.is_error && /^The user doesn't want to proceed with this tool use/.test(t)) {
               const why = t.match(/the user said:\s*([\s\S]*)/i)?.[1] ?? '';
               addMoment(s, e.timestamp, 'reject', why, `Rejected → ${tools[b.tool_use_id] ?? 'tool call'}`);
+            } else if (!b.is_error && questions[b.tool_use_id]) {
+              const said = Object.values(e.toolUseResult?.answers ?? answersIn(t)).join('\n');
+              if (said) addMoment(s, e.timestamp, 'choice', said, questions[b.tool_use_id]);
             } else if (/^\[Request interrupted by user/.test(t) && s.moments.at(-1)?.kind !== 'reject') addMoment(s, e.timestamp, 'interrupt', '', lastText);
           }
           continue;

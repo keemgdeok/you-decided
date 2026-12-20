@@ -115,8 +115,9 @@ function main() {
   } else if (a.cmd === 'show') {
     console.log(showNew(a.out, a));
   } else if (a.cmd === 'render') {
-    const { html, card, markdown } = render(a.out, a.out, { share: a.share, md: a.md });
-    console.log([`report: ${html}`, `card:   ${card}`, markdown && `md:     ${markdown}`].filter(Boolean).join('\n'));
+    const { html, card, markdown, unverified } = render(a.out, a.out, { share: a.share, md: a.md, raw: extract(a.home) });
+    console.log([`report: ${html}`, `card:   ${card}`, markdown && `md:     ${markdown}`,
+      unverified && `note:   ${unverified} cited moment(s) come from logs that are gone, so they were checked against the saved copy`].filter(Boolean).join('\n'));
     if (a.open) open(html);
   } else if (a.cmd === 'demo') {
     const { html, card, markdown } = render(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'demo'), a.out, { share: a.share, md: a.md });

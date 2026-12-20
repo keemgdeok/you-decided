@@ -525,3 +525,128 @@ test('projects: an exact name wins over partial matches, and the name cannot esc
   const rel = path.relative(path.join(a.here, '.you-decided'), a.out);
   assert.ok(!rel.startsWith('..') && !path.isAbsolute(rel), `output stays inside .you-decided: ${a.out}`);
 });
+
+// One project with two sessions; the first holds the decision that later runs must not lose.
+function twoSessions() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-keep-'));
+  const dir = path.join(home, '.claude/projects/p');
+  const say = (id, day, said) => put(path.join(dir, `${id}.jsonl`), [
+    { ...ai([{ type: 'text', text: 'I recommend an in-memory counter.' }]), timestamp: `${day}T10:00:00Z` },
+    { ...u(said), timestamp: `${day}T10:01:00Z` },
+    { ...u('and then run the tests again'), timestamp: `${day}T10:02:00Z` },
+  ]);
+  say('aaaaaaaa-1', '2026-11-01', 'Limit per API key, not per IP');
+  say('bbbbbbbb-2', '2026-12-10', 'Use Postgres for storage please');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-keep-out-'));
+  const c = extract(home);
+  writeExtract(out, c);
+  const m = c.sessions[0].moments[0];
+  fs.writeFileSync(path.join(out, 'decisions.json'), JSON.stringify({ projects: [{ name: 'app', decisions: [
+    { topic: 'limits', type: 'override', decided: 'per key', quote: m.text, ai_quote: m.before, moments: [m.id] }] }] }));
+  return { home, out, m, old: path.join(dir, 'aaaaaaaa-1.jsonl') };
+}
+
+test('a decision survives when the agent deletes its old log', () => {
+  const { home, out, m, old } = twoSessions();
+  fs.rmSync(old);
+  for (let run = 0; run < 2; run++) {
+    const index = writeExtract(out, extract(home));
+    assert.equal(index.sessions.length, 2);
+    assert.equal(index.sessions[0].new_moments, 0, 'a kept moment is already judged');
+  }
+  assert.deepEqual(readExtract(out).sessions[0].moments.map((x) => x.id), [m.id], 'only the cited moment is kept');
+  assert.ok(fs.existsSync(render(out, out, { png: false, raw: extract(home) }).html));
+});
+
+test('a decision survives a later run with --since, and the session is whole again without it', () => {
+  const { home, out } = twoSessions();
+  writeExtract(out, extract(home, { since: '2026-12-01' }));
+  assert.ok(render(out, out, { png: false, raw: extract(home) }).html);
+  writeExtract(out, extract(home));
+  assert.deepEqual(readExtract(out).sessions.map((s) => s.moments.length), [2, 2]);
+});
+
+test('--since inside one session keeps the cited moment in time order, without duplicates', () => {
+  const { home, out, m } = twoSessions();
+  writeExtract(out, extract(home, { since: '2026-11-01T10:02' }));
+  const [s] = readExtract(out).sessions;
+  assert.equal(s.moments.length, 2);
+  assert.equal(s.moments[0].id, m.id);
+});
+
+test('extract refuses a broken decisions.json instead of dropping the moments it cites', () => {
+  const { home, out, old } = twoSessions();
+  fs.rmSync(old);
+  const before = fs.readdirSync(path.join(out, 'sessions')).sort();
+  for (const bad of ['{"projects": [', '{}', 'null']) {
+    fs.writeFileSync(path.join(out, 'decisions.json'), bad);
+    assert.throws(() => writeExtract(out, extract(home)), /decisions\.json/);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(out, 'sessions')).sort(), before, 'nothing was deleted');
+});
+
+test('render checks quotes against the raw log, not only the extracted copy', () => {
+  const { home, out, m, old } = twoSessions();
+  const file = path.join(out, 'sessions/claude-aaaaaaaa-1.json');
+  const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  s.moments[0].text = 'Words the user never wrote';
+  fs.writeFileSync(file, JSON.stringify(s));
+  const d = JSON.parse(fs.readFileSync(path.join(out, 'decisions.json'), 'utf8'));
+  d.projects[0].decisions[0].quote = 'Words the user never wrote';
+  fs.writeFileSync(path.join(out, 'decisions.json'), JSON.stringify(d));
+  assert.throws(() => render(out, out, { png: false, raw: extract(home) }), new RegExp(`${m.id}.*raw log`));
+  fs.rmSync(old);
+  assert.equal(render(out, out, { png: false, raw: extract(home) }).unverified, 1, 'without its log, the saved copy is used and reported');
+});
+
+test('render finds the raw moment even when filters gave it another id', () => {
+  const { home, out } = twoSessions();
+  const raw = extract(home);
+  raw.sessions[0].moments[0].id += '-2';
+  assert.equal(render(out, out, { png: false, raw }).unverified, 0);
+});
+
+test('Claude: messages typed while the agent works, and messages that start with markup, are kept', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-said-'));
+  const queued = (prompt, extra = {}) => ({ type: 'attachment', cwd: '/x/app', timestamp: ts, attachment: { type: 'queued_command', commandMode: 'prompt', origin: { kind: 'human' }, prompt, ...extra } });
+  put(path.join(home, '.claude/projects/p/s.jsonl'), [
+    ai([{ type: 'text', text: 'Rewriting every link now.' }]),
+    queued('only touch the new links'),
+    queued([{ type: 'text', text: 'and keep the old table' }]),
+    queued('from another agent', { origin: { kind: 'peer' }, isMeta: true }),
+    queued('task done', { commandMode: 'task-notification', origin: { kind: 'task-notification' } }),
+    u('<div> should be a <section>'),
+    u('<system-reminder>ctx</system-reminder>\nuse the smaller image'),
+    u('<command-name>/model</command-name>'),
+    u('<local-command-stdout>ok</local-command-stdout>'),
+  ]);
+  const [s] = extract(home).sessions;
+  assert.deepEqual(s.moments.map((m) => m.text), ['only touch the new links', 'and keep the old table', '<div> should be a <section>', 'use the smaller image']);
+  assert.equal(s.moments[0].before, 'Rewriting every link now.');
+});
+
+test('Claude: an answer to a question the agent asked is a choice, with the options before it', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-ask-'));
+  const q = 'Which store should we use?';
+  const ask = (id) => ai([{ type: 'tool_use', id, name: 'AskUserQuestion', input: { questions: [{ question: q, options: [
+    { label: 'Redis (Recommended)', description: 'Shared by all replicas' }, { label: 'SQLite', description: 'One file' }] }] } }]);
+  const result = (id, extra = {}, b = {}) => u([{ type: 'tool_result', tool_use_id: id, content: `Your questions have been answered: "${q}"="SQLite". You can now continue.`, ...b }], extra);
+  put(path.join(home, '.claude/projects/p/s.jsonl'), [
+    ask('a1'), result('a1', { toolUseResult: { answers: { [q]: 'SQLite' } } }),
+    ask('a2'), result('a2'),
+    ask('a3'), result('a3', {}, { is_error: true, content: 'failed' }),
+  ]);
+  const c = extract(home);
+  const ms = c.sessions[0].moments;
+  assert.deepEqual(ms.map((m) => [m.kind, m.text]), [['choice', 'SQLite'], ['choice', 'SQLite']]);
+  assert.equal(ms[0].before, `${q}\n- Redis (Recommended): Shared by all replicas\n- SQLite: One file`);
+  assert.deepEqual(check({ projects: [{ name: 'app', decisions: [{ topic: 'store', type: 'override', decided: 'SQLite', quote: 'SQLite', ai_quote: 'Redis (Recommended)', moments: [ms[0].id] }] }] }, c), []);
+});
+
+test('both cards say where the tool lives, so a shared card leads back to it', () => {
+  const c = extract(fixture());
+  const { homepage } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const shown = homepage.replace('https://', '');
+  assert.equal(shown, 'github.com/keemgdeok/you-decided');
+  for (const card of [renderCard({ projects: [] }, c, { share: true }), renderQuickCard(c)]) assert.ok(card.includes(`<span class="mono">${shown}</span>`));
+});
