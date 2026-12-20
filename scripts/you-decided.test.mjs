@@ -149,7 +149,7 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(!html.includes('<script>alert') && html.includes('&lt;script&gt;'), 'escaped');
   const ticked = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: 'drop `<b>ops</b>`' }] }] }, c);
   assert.ok(ticked.includes('<code class="i">&lt;b&gt;ops&lt;/b&gt;</code>'), 'backticks become escaped inline code');
-  assert.ok(html.includes('<span>내가 내린 결정 1개</span>') && html.includes('>뒤집음</span>'), 'labels follow lang');
+  assert.ok(html.includes('<span>내가 내린 결정 1개</span>'), 'labels follow lang');
   assert.ok(html.includes('<details>'), 'every decision is a row');
   assert.ok(html.includes('<b>Cache</b> <span>SQLite</span>') && html.includes('.what b,.what span{display:block}'), 'the topic has its own line, and copied text keeps them apart');
   const bold = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: '**`v1` first**, 2 ** 3 and `**kwargs`' }] }] }, c);
@@ -325,9 +325,10 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
   };
   const md = renderMarkdown(d, c);
   assert.ok(md.includes('# You Decided') && md.includes('> **AI wrote 2 lines, I made 1 decision**'));
-  assert.ok(md.includes('### Key Decisions') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
+  assert.ok(md.includes('### Cache | Storage *(2') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
   assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
-  assert.ok(md.includes('1 decision, 2 quotes checked against the logs') && md.includes('- **Override**: 1\n'));
+  assert.ok(md.includes('1 decision, 2 quotes checked against the logs'));
+  assert.ok(md.includes('| Date | Topic | Decision | Outcome |') && !/Override|Summary|Key Decisions|All Decisions/.test(md), 'no type labels or stock headings');
   const sharedMd = renderMarkdown(d, c, { share: true });
   assert.ok(!sharedMd.includes('I suggest Redis') && !sharedMd.includes('Use Redis in memory') && !sharedMd.includes('아니, SQLite로 해') && !sharedMd.includes('src/cache.py'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-md-'));
@@ -362,8 +363,8 @@ test('readability invariants: WCAG contrast ratios, mobile overflow guards, and 
     assert.ok(contrast(t.faint, t.bg) >= 3.0, `${name} faint >= 3.0:1 for large headline text`);
   }
   assert.ok(html.includes('.hero>*{min-width:0}') && html.includes('.claim span{white-space:normal}'), 'mobile overflow guards present');
-  assert.ok(html.includes('summary:focus-visible') && html.includes(':focus-visible~.filters label'), 'keyboard focus styles present');
-  assert.ok(html.includes('padding:2px 24px 16px 222px') && html.includes('.line{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'expanded details align cleanly');
+  assert.ok(html.includes('summary:focus-visible'), 'keyboard focus styles present');
+  assert.ok(html.includes('padding:2px 24px 16px 106px') && html.includes('.line{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'expanded details align cleanly');
 });
 
 
@@ -647,7 +648,7 @@ test('an opened decision reads like the featured one: AI, me, outcome', () => {
   const c = extract(fixture(), { agents: ['claude'] });
   const d = { lang: 'ko', projects: [{ name: 'app', decisions: [{ topic: 'Cache', type: 'override', ai_proposed: 'Redis 제안', ai_quote: 'I suggest Redis', decided: 'SQLite', quote: 'SQLite로 해', outcome: '교체', moments: [c.sessions[0].moments[0].id] }] }] };
   const more = renderHtml(d, c).match(/<div class="more"[\s\S]*?<\/details>/)[0];
-  assert.deepEqual([...more.matchAll(/<div class="line[^"]*"><span>([^<]+)/g)].map((m) => m[1]), ['AI', '나', '결과', '에이전트']);
+  assert.deepEqual([...more.matchAll(/<div class="line[^"]*"><span>([^<]+)/g)].map((m) => m[1]), ['AI', '나', '결과']);
   assert.ok(!more.includes('Redis 제안'), 'the exact words replace the summary of them');
 });
 
@@ -657,15 +658,16 @@ test('a line count from Antigravity is shown as a floor', () => {
   assert.match(renderHtml(d, extract(fixture(), { agents: ['claude'] })), />AI wrote 2 lines</);
 });
 
-test('the card shows kinds as parts of the decision count, not as more totals', () => {
+test('a decision is shown by its words, not by a type label or an agent name', () => {
   const c = extract(fixture(), { agents: ['claude'] });
   const m = c.sessions[0].moments[0];
   const dec = (type) => ({ topic: 't', type, decided: 'x', quote: m.text, ai_quote: m.before, moments: [m.id] });
-  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [dec('override'), dec('direction'), dec('direction')] }] };
-  assert.match(renderCard(d, c), /<span>내가 내린 결정 3개<\/span><\/p><p class="kinds">뒤집음 1, 방향 2<\/p>/);
-  assert.ok(!renderHtml(d, c).includes('<p class="kinds">'), 'the report has filters for that');
-  const many = { lang: 'en', projects: [{ name: 'app', decisions: ['override', 'stop', 'correction', 'challenge', 'scope'].map(dec) }] };
-  assert.ok(renderCard(many, c).includes('<p class="kinds">1 override, 1 correction, 1 challenge …</p>'), 'stops have their own row, and a cut list says so');
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: ['override', 'correction', 'direction'].map(dec) }] };
+  for (const page of [renderHtml(d, c), renderCard(d, c), renderMarkdown(d, c)]) {
+    assert.ok(page.includes('내가 내린 결정 3개'));
+    assert.ok(!/뒤집음|바로잡음|방향|override|correction|<input|에이전트/.test(page));
+    assert.equal(page.split('Claude Code').length, 2, 'the agent is named once');
+  }
 });
 
 test('no page joins its labels with middle dots', () => {

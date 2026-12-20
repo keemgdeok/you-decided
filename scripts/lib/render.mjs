@@ -4,16 +4,15 @@ import { AGENT_NAMES, LABELS } from './labels.mjs';
 const REPO = 'github.com/keemgdeok/you-decided';
 const tidy = (t) => String(t ?? '').trim().replace(/\s*[.。]$/, '');
 
-const STRONG = ['override', 'correction', 'stop', 'rejection'];
-const TALLY_ORDER = ['override', 'correction', 'challenge', 'stop', 'rejection', 'scope', 'direction', 'approval'];
+// Types only choose which decision leads the page; they are not shown.
+const TYPE_RANK = ['override', 'correction', 'challenge', 'stop', 'rejection', 'scope', 'direction', 'approval'];
 
 function summarize(decisions, candidates) {
   const moments = new Map(candidates.sessions.flatMap((s) => s.moments.map((m) => [m.id, { ...m, agent: s.agent }])));
   const all = decisions.projects.flatMap((p) => (p.decisions ?? []).map((d) => ({ d, project: p.name })));
   const dateOf = (d) => (d.date ?? moments.get(d.moments?.[0])?.ts ?? '').slice(0, 10);
   const dates = candidates.sessions.flatMap((s) => s.moments).map((m) => m.ts).filter(Boolean).sort();
-  const tally = TALLY_ORDER.map((t) => [t, all.filter(({ d }) => d.type === t).length]).filter(([, n]) => n);
-  const rank = ({ d }) => [d.featured ? 0 : 1, d.type === 'override' && norm(d.ai_quote) ? 0 : 1, d.key ? 0 : 1, TALLY_ORDER.indexOf(d.type)];
+  const rank = ({ d }) => [d.featured ? 0 : 1, d.type === 'override' && norm(d.ai_quote) ? 0 : 1, d.key ? 0 : 1, TYPE_RANK.indexOf(d.type)];
   const cmp = (a, b) => rank(a).reduce((r, x, i) => r || x - rank(b)[i], 0) || dateOf(a.d).localeCompare(dateOf(b.d));
   const featured = [...all].sort(cmp)[0];
   const kinds = candidates.sessions.flatMap((x) => x.moments.map((m) => m.kind));
@@ -21,7 +20,7 @@ function summarize(decisions, candidates) {
   const lines = candidates.sessions.reduce((n, x) => n + x.moments.reduce((k, m) => k + (m.ai_lines ?? 0), 0), 0);
   // Antigravity cuts long edits in its logs, so its count is a floor.
   const wrote = lines && lines.toLocaleString('en') + (candidates.sessions.some((x) => x.agent === 'antigravity') ? '+' : '');
-  return { moments, all, dateOf, facts, wrote, first: dates[0]?.slice(0, 10), last: dates.at(-1)?.slice(0, 10), tally, featured,
+  return { moments, all, dateOf, facts, wrote, first: dates[0]?.slice(0, 10), last: dates.at(-1)?.slice(0, 10), featured,
     agents: [...new Set(candidates.sessions.map((s) => AGENT_NAMES[s.agent]))].join(', ') };
 }
 
@@ -33,7 +32,7 @@ const BASE_CSS = `:root{--bg:#f6f5f2;--panel:#fff;--ink:#16181c;--dim:#575c66;--
 .claim{font-size:44px;line-height:1.2;font-weight:700;margin:0;letter-spacing:-.01em}.claim span{display:block;white-space:nowrap}.claim span:not(:last-child){color:var(--faint)}
 .hero>*{min-width:0}.hero>div:first-child{container-type:inline-size}.hero .claim{font-size:clamp(22px,8.2cqi,44px)}
 .tally{list-style:none;margin:20px 0 0;padding:0}.tally li{display:flex;gap:14px;align-items:baseline;padding:4px 0}
-.tally .n{font-variant-numeric:tabular-nums;font-weight:700;min-width:26px;text-align:right}.tally .w{color:var(--dim)}.kinds{margin:10px 0 0;color:var(--dim)}
+.tally .n{font-variant-numeric:tabular-nums;font-weight:700;min-width:26px;text-align:right}.tally .w{color:var(--dim)}
 .vs .topic{font-weight:700;margin:0 0 10px}
 .box{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;align-items:baseline}.box .topic{grid-column:1/-1}.box>*{min-width:0}
 .vl{display:contents}.vl>span{padding:5px 0;min-width:0}.vl>span:first-child{color:var(--dim);font-size:13px;white-space:nowrap}
@@ -47,9 +46,8 @@ const monthOf = (lang, d) => !d ? '' : lang === 'ko' ? `${d.slice(0, 4)}년 ${Nu
   : new Date(d + 'T00:00:00Z').toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 const headline = (s, L) => [s.wrote && L.wroteLines(s.wrote), L.made(s.all.length)].filter(Boolean);
-function pieces(s, L, share, { types = [], anchors } = {}) {
-  const kinds = types.map(([t, n]) => L.tag(n, L.types[t].toLowerCase())).join(', ') + (types.length && types.length < s.tally.length ? ' …' : '');
-  const claim = `<p class="claim">${headline(s, L).map((x) => `<span>${esc(x)}</span>`).join('')}</p>${kinds && `<p class="kinds">${esc(kinds)}</p>`}`;
+function pieces(s, L, share, anchors) {
+  const claim = `<p class="claim">${headline(s, L).map((x) => `<span>${esc(x)}</span>`).join('')}</p>`;
   const stats = s.facts.map(([k, n]) => [n, L.noun(k, n)]);
   const tally = `<ul class="tally">${stats.map(([n, w]) => `<li><span class="n">${n}</span><span class="w">${esc(w)}</span></li>`).join('')}</ul>`;
   const f = s.featured?.d;
@@ -93,10 +91,9 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
   const lang = decisions.lang ?? 'en';
   const L = LABELS[lang] ?? LABELS.en;
   const s = summarize(decisions, candidates);
-  const { moments, dateOf } = s;
+  const { dateOf } = s;
   const range = !s.first ? '' : s.first === s.last ? s.first : `${s.first} ~ ${s.last}`;
   const anchors = new Map(decisions.projects.flatMap((p, pi) => (p.decisions ?? []).map((d, di) => [d, `d-${pi}-${di}`])));
-  const viaOf = (d) => [...new Set((d.moments ?? []).map((id) => AGENT_NAMES[moments.get(id)?.agent]).filter(Boolean))].join(', ');
   const byDate = (list) => [...list].sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   const line = (label, v, cls = '') => `<div class="line${cls}"><span>${esc(label)}</span><div>${v}</div></div>`;
   const detail = (d) => [
@@ -106,23 +103,16 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
     d.outcome ? line(L.outcome, txt(tidy(d.outcome))) : '',
     !share && d.evidence?.length ? line(L.evidence, `<code>${d.evidence.map(esc).join(',</code> <code>')}</code>`) : '',
   ].filter(Boolean).join('\n    ');
-  const row = (d) => `<li class="r-${esc(d.type)}"><details${d.key && d !== s.featured?.d ? ' open' : ''}><summary><span class="d">${esc(dateOf(d))}</span><span class="t${STRONG.includes(d.type) ? ' strong' : ''}">${esc(L.types[d.type] ?? d.type)}</span><span class="what"><b>${txt(tidy(d.topic))}</b> <span>${txt(tidy(d.decided))}</span></span></summary>
-  <div class="more" id="${anchors.get(d)}">${detail(d)}${viaOf(d) ? line(L.via, esc(viaOf(d))) : ''}</div></details></li>`;
+  const row = (d) => `<li><details${d.key && d !== s.featured?.d ? ' open' : ''}><summary><span class="d">${esc(dateOf(d))}</span><span class="what"><b>${txt(tidy(d.topic))}</b> <span>${txt(tidy(d.decided))}</span></span></summary>
+  <div class="more" id="${anchors.get(d)}">${detail(d)}</div></details></li>`;
   const section = (p, i) => {
     const list = p.decisions ?? [];
-    const types = TALLY_ORDER.filter((t) => list.some((d) => d.type === t));
-    const id = (t) => `f${i}-${t}`;
-    const tabs = ['all', ...types];
-    const filters = types.length < 2 ? '' : `<input type="radio" name="f${i}" id="${id('all')}" checked>${types.map((t) => `<input type="radio" name="f${i}" id="${id(t)}">`).join('')}
-  <div class="filters"><label for="${id('all')}">${esc(L.all)} ${list.length}</label>${types.map((t) => `<label for="${id(t)}">${esc(L.types[t])} ${list.filter((d) => d.type === t).length}</label>`).join('')}</div>
-  <style>${types.map((t) => `#${id(t)}:checked~.rows>li:not(.r-${t}){display:none}`).join('')}${tabs.map((t) => `#${id(t)}:checked~.filters label[for=${id(t)}]`).join(',')}{color:var(--ink);border-bottom-color:var(--ink)}${tabs.map((t) => `#${id(t)}:focus-visible~.filters label[for=${id(t)}]`).join(',')}{outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}</style>`;
     return `<section>
   <h2>${esc(p.name)}</h2>${p.summary ? `<p class="psum">${txt(tidy(p.summary))}</p>` : ''}
-  ${filters}
   <ul class="rows">${byDate(list).map(row).join('\n')}</ul>
 </section>`;
   };
-  const { claim, tally, vs, wave: wv } = pieces(s, L, share, { anchors });
+  const { claim, tally, vs, wave: wv } = pieces(s, L, share, anchors);
 
   return `<!DOCTYPE html>
 <html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -135,19 +125,16 @@ main{max-width:900px;margin:0 auto;padding:40px 24px 80px}
 .rows>li:has(.more:target){display:block!important;background:color-mix(in srgb,var(--ink) 5%,transparent)}.more{scroll-margin-top:80px}
 .vs .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
 section{margin-top:44px}h2{font-size:20px;margin:0 0 4px}.psum{color:var(--dim);margin:0 0 14px}
-section>input{position:absolute;opacity:0;pointer-events:none}
-.filters{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--dim);font-size:13px;margin:0 0 6px}
-.filters label{cursor:pointer;border-bottom:1px solid transparent;padding-bottom:2px}
 .rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.rows>li{border-bottom:1px solid var(--line)}
-summary{display:grid;grid-template-columns:92px 104px minmax(0,1fr) 18px;gap:12px;align-items:baseline;padding:11px 6px 11px 2px;cursor:pointer;list-style:none;border-radius:4px}
+summary{display:grid;grid-template-columns:92px minmax(0,1fr) 18px;gap:12px;align-items:baseline;padding:11px 6px 11px 2px;cursor:pointer;list-style:none;border-radius:4px}
 summary::-webkit-details-marker{display:none}summary:after{content:"▸";color:var(--dim);font-size:13px;justify-self:end}details[open] summary:after{content:"▾";color:var(--ink)}
 summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}summary:hover:after{color:var(--ink)}summary:hover .what b{text-decoration:underline}
 summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.d,.t{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.t.strong{color:var(--ink)}.what{min-width:0}.what b,.what span{display:block}.what span{color:var(--dim);text-wrap:balance}
-.more{padding:2px 24px 16px 222px}
+.d{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.what{min-width:0}.what b,.what span{display:block}.what span{color:var(--dim);text-wrap:balance}
+.more{padding:2px 24px 16px 106px}
 .line{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:baseline;font-size:13.5px;line-height:1.55;color:var(--dim);margin:4px 0}.line>div{min-width:0;white-space:pre-wrap;text-wrap:balance}.line.me>div{color:var(--ink);font-size:15px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
-@media(max-width:720px){main{padding:28px 18px 64px}.hero{grid-template-columns:1fr;gap:28px;margin:28px 0 32px}.claim span{white-space:normal}.hero .claim{font-size:clamp(22px,7.2cqi,36px)}summary{grid-template-columns:auto 1fr 18px}.what{grid-column:1/3;order:3}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
+@media(max-width:720px){main{padding:28px 18px 64px}.hero{grid-template-columns:1fr;gap:28px;margin:28px 0 32px}.claim span{white-space:normal}.hero .claim{font-size:clamp(22px,7.2cqi,36px)}summary{grid-template-columns:1fr 18px}.what{grid-column:1/3;order:3}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
 </style></head><body><main>
 <header class="top"><b>YOU DECIDED</b><span>${[range, s.agents].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</span></header>
 <div class="hero"><div>${claim}${tally}</div>${vs}</div>
@@ -160,9 +147,7 @@ export function renderCard(decisions, candidates, { share = false } = {}) {
   const lang = decisions.lang ?? 'en';
   const L = LABELS[lang] ?? LABELS.en;
   const s = summarize(decisions, candidates);
-  // Stops and rejections already have their own rows, counted from the logs.
-  const types = s.tally.filter(([t]) => !['stop', 'rejection'].includes(t)).slice(0, 3);
-  const { claim, tally, vs, wave: wv } = pieces(s, L, share, { types });
+  const { claim, tally, vs, wave: wv } = pieces(s, L, share);
   const quotes = s.all.reduce((n, { d }) => n + (norm(d.quote) ? 1 : 0) + (norm(d.ai_quote) ? 1 : 0), 0);
   const [m1, m2] = [monthOf(lang, s.first), monthOf(lang, s.last)];
   const months = m1 === m2 ? m1 : s.first?.slice(0, 4) === s.last?.slice(0, 4) && lang === 'ko' ? `${m1} ~ ${m2.slice(6)}` : `${m1} ~ ${m2}`;
@@ -177,7 +162,7 @@ ${BASE_CSS}
 html,body{width:1200px;height:630px;overflow:hidden}
 .card{width:1200px;height:630px;padding:48px 64px 40px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto auto;column-gap:64px}
 .top{grid-column:1/-1;font-size:16px}.left{align-self:center;container-type:inline-size}.claim{font-size:clamp(30px,9.4cqi,50px)}
-.tally{margin-top:22px;font-size:18px}.tally li{padding:2px 0}.kinds{font-size:18px}
+.tally{margin-top:22px;font-size:18px}.tally li{padding:2px 0}
 .vs{align-self:center;font-size:18px}.box{column-gap:24px}.vl>span:first-child{font-size:14px}.vl.me .v{font-size:23px;line-height:1.35}
 .card>.wave{grid-column:1/-1;margin:8px 0 14px}.card>.wave{height:64px;font-size:14px}
 .foot{grid-column:1/-1;display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
@@ -204,21 +189,15 @@ export function renderMarkdown(decisions, candidates, { share = false } = {}) {
   const byDate = (list) => [...list].sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   const out = ['# You Decided', '', `> **${headline(s, L).join(', ')}**`];
   if (meta) out.push(`> ${meta}`);
-  if (s.tally.length) {
-    out.push('', `## ${L.mdSummary}`, '');
-    for (const [t, n] of s.tally) out.push(`- **${L.types[t] ?? t}**: ${n}`);
-  }
   for (const p of decisions.projects) {
     const list = byDate(p.decisions ?? []);
     out.push('', `## ${p.name}`);
     if (p.summary) out.push('', tidy(p.summary));
     const highlights = list.filter((d) => d.key || d.featured);
     if (highlights.length) {
-      out.push('', `### ${L.mdKey}`);
       for (const d of highlights) {
         const dt = dateOf(d);
-        const type = L.types[d.type] ?? d.type;
-        out.push('', `#### ${tidy(d.topic)} *(${[type, dt].filter(Boolean).join(', ')})*`);
+        out.push('', `### ${tidy(d.topic)}${dt && ` *(${dt})*`}`);
         if (!share && d.ai_quote) out.push(`- **${L.aiSaid}**: "${d.ai_quote}"${d.ai_quote_translation ? ` (${tidy(d.ai_quote_translation)})` : ''}`);
         else if (!share && d.ai_proposed) out.push(`- **${L.proposed}**: ${tidy(d.ai_proposed)}`);
         if (!share && d.quote) out.push(`- **${L.me}**: "${d.quote}"${d.quote_translation ? ` (${tidy(d.quote_translation)})` : ''}`);
@@ -228,9 +207,9 @@ export function renderMarkdown(decisions, candidates, { share = false } = {}) {
       }
     }
     if (list.length) {
-      out.push('', `### ${L.mdAll}`, '', `| ${L.mdCols.join(' | ')} |`, '|---|---|---|---|---|');
+      out.push('', `| ${L.mdCols.join(' | ')} |`, '|---|---|---|---|');
       for (const d of list) {
-        out.push(`| ${mdCell(dateOf(d))} | ${mdCell(L.types[d.type] ?? d.type)} | ${mdCell(tidy(d.topic))} | ${mdCell(tidy(d.decided))} | ${mdCell(tidy(d.outcome))} |`);
+        out.push(`| ${mdCell(dateOf(d))} | ${mdCell(tidy(d.topic))} | ${mdCell(tidy(d.decided))} | ${mdCell(tidy(d.outcome))} |`);
       }
     }
   }
