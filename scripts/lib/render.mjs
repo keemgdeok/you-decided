@@ -41,7 +41,7 @@ const BASE_CSS = `:root{--bg:#f6f5f2;--panel:#fff;--ink:#16181c;--dim:#575c66;--
 .wave{margin:0;display:grid;grid-template:74fr 26fr/auto 1fr;column-gap:14px;height:72px;color:var(--dim);font-size:13px;line-height:1}.wave span:first-child{align-self:end;padding-bottom:3px}.wave span:last-child{color:var(--ink);padding-top:3px}.wave svg{grid-area:1/2/3/3;display:block;width:100%;height:100%;min-height:0}.wave .hit{fill:transparent}.wave a:hover .hit,.wave a:focus-visible .hit{fill:color-mix(in srgb,var(--ink) 14%,transparent)}.wave a{outline:none}.wave .base{stroke:var(--line);stroke-width:1}.wave .a{fill:var(--faint);opacity:.6}.wave .m{fill:var(--faint)}.wave .d{fill:var(--ink)}
 .mono,code.i{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}code.i{font-size:.9em;white-space:normal;word-break:normal}`;
 
-const txt = (v) => esc(v).replace(/`([^`\n]+)`/g, '<code class="i">$1</code>');
+const txt = (v) => esc(v).split(/`([^`\n]+)`/).map((x, i) => (i % 2 ? `<code class="i">${x}</code>` : x.replace(/(?<!\s)\*\*|\*\*(?!\s)/g, ''))).join('');
 
 const monthOf = (lang, d) => !d ? '' : lang === 'ko' ? `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월`
   : new Date(d + 'T00:00:00Z').toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -106,17 +106,16 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
     d.outcome ? line(L.outcome, txt(tidy(d.outcome))) : '',
     !share && d.evidence?.length ? line(L.evidence, `<code>${d.evidence.map(esc).join(',</code> <code>')}</code>`) : '',
   ].filter(Boolean).join('\n    ');
-  const row = (d) => `<li class="r-${esc(d.type)}${d.key ? ' key' : ''}"><details><summary><span class="d">${esc(dateOf(d))}</span><span class="t${STRONG.includes(d.type) ? ' strong' : ''}">${esc(L.types[d.type] ?? d.type)}</span><span class="what"><b>${txt(tidy(d.topic))}</b>${txt(tidy(d.decided))}</span></summary>
+  const row = (d) => `<li class="r-${esc(d.type)}"><details${d.key && d !== s.featured?.d ? ' open' : ''}><summary><span class="d">${esc(dateOf(d))}</span><span class="t${STRONG.includes(d.type) ? ' strong' : ''}">${esc(L.types[d.type] ?? d.type)}</span><span class="what"><b>${txt(tidy(d.topic))}</b> <span>${txt(tidy(d.decided))}</span></span></summary>
   <div class="more" id="${anchors.get(d)}">${detail(d)}${viaOf(d) ? line(L.via, esc(viaOf(d))) : ''}</div></details></li>`;
   const section = (p, i) => {
     const list = p.decisions ?? [];
     const types = TALLY_ORDER.filter((t) => list.some((d) => d.type === t));
-    const keyCount = list.filter((d) => d.key).length;
     const id = (t) => `f${i}-${t}`;
-    const tabs = ['all', ...(keyCount ? ['key'] : []), ...types];
-    const filters = types.length < 2 && !keyCount ? '' : `<input type="radio" name="f${i}" id="${id('all')}" checked>${keyCount ? `<input type="radio" name="f${i}" id="${id('key')}">` : ''}${types.map((t) => `<input type="radio" name="f${i}" id="${id(t)}">`).join('')}
-  <div class="filters"><label for="${id('all')}">${esc(L.all)} ${list.length}</label>${keyCount ? `<label for="${id('key')}">${esc(L.key)} ${keyCount}</label>` : ''}${types.map((t) => `<label for="${id(t)}">${esc(L.types[t])} ${list.filter((d) => d.type === t).length}</label>`).join('')}</div>
-  <style>${keyCount ? `#${id('key')}:checked~.rows>li:not(.key){display:none}` : ''}${types.map((t) => `#${id(t)}:checked~.rows>li:not(.r-${t}){display:none}`).join('')}${tabs.map((t) => `#${id(t)}:checked~.filters label[for=${id(t)}]`).join(',')}{color:var(--ink);border-bottom-color:var(--ink)}${tabs.map((t) => `#${id(t)}:focus-visible~.filters label[for=${id(t)}]`).join(',')}{outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}</style>`;
+    const tabs = ['all', ...types];
+    const filters = types.length < 2 ? '' : `<input type="radio" name="f${i}" id="${id('all')}" checked>${types.map((t) => `<input type="radio" name="f${i}" id="${id(t)}">`).join('')}
+  <div class="filters"><label for="${id('all')}">${esc(L.all)} ${list.length}</label>${types.map((t) => `<label for="${id(t)}">${esc(L.types[t])} ${list.filter((d) => d.type === t).length}</label>`).join('')}</div>
+  <style>${types.map((t) => `#${id(t)}:checked~.rows>li:not(.r-${t}){display:none}`).join('')}${tabs.map((t) => `#${id(t)}:checked~.filters label[for=${id(t)}]`).join(',')}{color:var(--ink);border-bottom-color:var(--ink)}${tabs.map((t) => `#${id(t)}:focus-visible~.filters label[for=${id(t)}]`).join(',')}{outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}</style>`;
     return `<section>
   <h2>${esc(p.name)}</h2>${p.summary ? `<p class="psum">${txt(tidy(p.summary))}</p>` : ''}
   ${filters}
@@ -139,14 +138,14 @@ section{margin-top:44px}h2{font-size:20px;margin:0 0 4px}.psum{color:var(--dim);
 section>input{position:absolute;opacity:0;pointer-events:none}
 .filters{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--dim);font-size:13px;margin:0 0 6px}
 .filters label{cursor:pointer;border-bottom:1px solid transparent;padding-bottom:2px}
-.rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.rows>li{position:relative;border-bottom:1px solid var(--line);padding-left:12px}.rows>li.key::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;background:var(--ink);border-radius:1px}
+.rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.rows>li{border-bottom:1px solid var(--line)}
 summary{display:grid;grid-template-columns:92px 104px minmax(0,1fr) 18px;gap:12px;align-items:baseline;padding:11px 6px 11px 2px;cursor:pointer;list-style:none;border-radius:4px}
 summary::-webkit-details-marker{display:none}summary:after{content:"▸";color:var(--dim);font-size:13px;justify-self:end}details[open] summary:after{content:"▾";color:var(--ink)}
 summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}summary:hover:after{color:var(--ink)}summary:hover .what b{text-decoration:underline}
 summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.d,.t{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.t.strong{color:var(--ink)}.what{min-width:0}.what b{margin-right:10px}.key .what{color:var(--ink)}
+.d,.t{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.t.strong{color:var(--ink)}.what{min-width:0}.what b,.what span{display:block}.what span{color:var(--dim);text-wrap:balance}
 .more{padding:2px 24px 16px 222px}
-.line{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:baseline;font-size:13.5px;line-height:1.55;color:var(--dim);margin:4px 0}.line>div{min-width:0;white-space:pre-wrap}.line.me>div{color:var(--ink);font-size:15px}
+.line{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:baseline;font-size:13.5px;line-height:1.55;color:var(--dim);margin:4px 0}.line>div{min-width:0;white-space:pre-wrap;text-wrap:balance}.line.me>div{color:var(--ink);font-size:15px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
 @media(max-width:720px){main{padding:28px 18px 64px}.hero{grid-template-columns:1fr;gap:28px;margin:28px 0 32px}.claim span{white-space:normal}.hero .claim{font-size:clamp(22px,7.2cqi,36px)}summary{grid-template-columns:auto 1fr 18px}.what{grid-column:1/3;order:3}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
 </style></head><body><main>
