@@ -106,7 +106,7 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
     d.outcome ? line(L.outcome, txt(tidy(d.outcome))) : '',
     !share && d.evidence?.length ? line(L.evidence, `<code>${d.evidence.map(esc).join(',</code> <code>')}</code>`) : '',
   ].filter(Boolean).join('\n    ');
-  const row = (d) => `<li class="r-${esc(d.type)}"><details${d.key && d !== s.featured?.d ? ' open' : ''}><summary><span class="d">${esc(dateOf(d))}</span><span class="t${STRONG.includes(d.type) ? ' strong' : ''}">${esc(L.types[d.type] ?? d.type)}</span><span class="what"><b>${txt(tidy(d.topic))}</b>${txt(tidy(d.decided))}</span></summary>
+  const row = (d) => `<li class="r-${esc(d.type)}"><details${d.key && d !== s.featured?.d ? ' open' : ''}><summary><span class="d">${esc(dateOf(d))}</span><span class="t${STRONG.includes(d.type) ? ' strong' : ''}">${esc(L.types[d.type] ?? d.type)}</span><span class="what"><b>${txt(tidy(d.topic))}</b> <span>${txt(tidy(d.decided))}</span></span></summary>
   <div class="more" id="${anchors.get(d)}">${detail(d)}${viaOf(d) ? line(L.via, esc(viaOf(d))) : ''}</div></details></li>`;
   const section = (p, i) => {
     const list = p.decisions ?? [];
@@ -143,9 +143,9 @@ summary{display:grid;grid-template-columns:92px 104px minmax(0,1fr) 18px;gap:12p
 summary::-webkit-details-marker{display:none}summary:after{content:"▸";color:var(--dim);font-size:13px;justify-self:end}details[open] summary:after{content:"▾";color:var(--ink)}
 summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}summary:hover:after{color:var(--ink)}summary:hover .what b{text-decoration:underline}
 summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.d,.t{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.t.strong{color:var(--ink)}.what{min-width:0}.what b{margin-right:10px}
+.d,.t{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.t.strong{color:var(--ink)}.what{min-width:0}.what b,.what span{display:block}.what span{color:var(--dim);text-wrap:balance}
 .more{padding:2px 24px 16px 222px}
-.line{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:baseline;font-size:13.5px;line-height:1.55;color:var(--dim);margin:4px 0}.line>div{min-width:0;white-space:pre-wrap}.line.me>div{color:var(--ink);font-size:15px}
+.line{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:baseline;font-size:13.5px;line-height:1.55;color:var(--dim);margin:4px 0}.line>div{min-width:0;white-space:pre-wrap;text-wrap:balance}.line.me>div{color:var(--ink);font-size:15px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
 @media(max-width:720px){main{padding:28px 18px 64px}.hero{grid-template-columns:1fr;gap:28px;margin:28px 0 32px}.claim span{white-space:normal}.hero .claim{font-size:clamp(22px,7.2cqi,36px)}summary{grid-template-columns:auto 1fr 18px}.what{grid-column:1/3;order:3}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
 </style></head><body><main>

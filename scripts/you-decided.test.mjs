@@ -151,8 +151,9 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(ticked.includes('<code class="i">&lt;b&gt;ops&lt;/b&gt;</code>'), 'backticks become escaped inline code');
   assert.ok(html.includes('<span>내가 내린 결정 1개</span>') && html.includes('>뒤집음</span>'), 'labels follow lang');
   assert.ok(html.includes('<details>'), 'every decision is a row');
+  assert.ok(html.includes('<b>Cache</b> <span>SQLite</span>') && html.includes('.what b,.what span{display:block}'), 'the topic has its own line, and copied text keeps them apart');
   const bold = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: '**`v1` first**, 2 ** 3 and `**kwargs`' }] }] }, c);
-  assert.ok(bold.includes('</b><code class="i">v1</code> first, 2 ** 3 and <code class="i">**kwargs</code>'), 'Markdown bold marks are not shown');
+  assert.ok(bold.includes('<span><code class="i">v1</code> first, 2 ** 3 and <code class="i">**kwargs</code>'), 'Markdown bold marks are not shown');
   assert.ok(html.includes('<span>AI가 쓴 코드 2줄</span>') && html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the headline counts the lines the agent wrote and the waveform is drawn');
   for (const page of [html, renderCard(d, c, { share: true })]) {
     const stats = [...page.matchAll(/<span class="n">(\d+)<\/span><span class="w">([^<]+)/g)].map((m) => `${m[2]} ${m[1]}`);
