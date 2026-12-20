@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { redact } from './lib/text.mjs';
@@ -80,6 +81,7 @@ function main() {
   }
   if (a.cmd === 'extract') {
     const c = extract(a.home, a);
+    if (c.unread.length) console.log(`warning: ${c.unread.length} log ${c.unread.length === 1 ? 'file' : 'files'} could not be read, so decisions in them are missing (first: ${redact(c.unread[0])})${zlib.zstdDecompressSync ? '' : `. Compressed Codex logs need Node 22.15 or newer, this is ${process.version}`}`);
     if (!c.sessions.length) throw new Error(a.within
       ? `No agent sessions found for ${redact(a.within)}. Run it inside a project you worked on with an agent, or pass --all.`
       : 'No agent sessions found in ~/.claude, ~/.codex or ~/.gemini' + (a.project || a.since ? ' for these filters.' : '.'));

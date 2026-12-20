@@ -14,7 +14,7 @@ git에는 API 키별로 요청을 제한했다는 사실만 남습니다. 에이
 npx skills add keemgdeok/you-decided -g
 ```
 
-[skills](https://github.com/vercel-labs/skills) 설치 도구를 쓰며 Node 22.20 이상이 필요합니다. Node 20이라면 저장소를 `~/.claude/skills/you-decided`나 `~/.codex/skills/you-decided`에 clone하세요.
+[skills](https://github.com/vercel-labs/skills) 설치 도구를 쓰며 Node 22.20 이상이 필요합니다. Node 20이라면 저장소를 `~/.claude/skills/you-decided`나 `~/.codex/skills/you-decided`에 clone하세요. Codex는 기록을 대부분 압축해 두는데, 이를 읽으려면 Node 22.15 이상이 필요합니다.
 
 에이전트와 작업했던 프로젝트를 열고 `/you-decided`를 입력하세요. Codex에서는 `$you-decided`입니다.
 
@@ -44,7 +44,7 @@ PR에 붙일 Markdown이나, 인용과 파일 경로를 뺀 공유용이 필요�
 
 ## 실행하기 전에
 
-- **시간과 비용:** 첫 실행은 최근 세션만 읽습니다. 다시 실행하면 이어서 읽습니다. 메시지 47개짜리 프로젝트에서 첫 실행을 두 번 해 보니 67초와 87초가 걸렸고, Claude Code(Opus 5.5) 비용은 $0.90와 $1.02였습니다.
+- **시간과 비용:** 메시지 216개짜리 프로젝트에서 144초가 걸렸고, Claude Code(Opus 5.5) 비용은 $2.34였습니다. 기록이 더 많으면 최근 세션부터 15쪽까지 읽고 멈춥니다. 다시 실행하면 이어서 읽습니다.
 - **개인정보:** 스크립트는 아무것도 전송하지 않습니다. 다만 에이전트가 기록을 읽으므로, 평소 대화처럼 모델 제공사로 전달됩니다.
 - **공유:** 가리기는 패턴을 찾는 방식이라 놓칠 수 있습니다. 공유용에도 프로젝트 이름과 결정 요약은 남으니, 올리기 전에 확인하세요.
 - **줄 수:** 기록에 남은 수정 내용으로 어림한 값입니다. `+`는 기록에 일부만 남아 있다는 뜻입니다.
