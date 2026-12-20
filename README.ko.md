@@ -4,7 +4,7 @@
 
 에이전트와 나눈 지난 대화를 읽고, 내가 내린 결정을 원문과 함께 정리해 주는 스킬입니다. Claude Code와 Codex에서 쓸 수 있습니다.
 
-<img src="docs/demo.png" width="760" alt="예시 카드. 코드 9,893줄은 AI가 썼고 판단은 내가 했다. AI: 메모리 카운터로 IP별 제한을 두는 것이 가장 간단합니다. 나: IP가 아니라 API 키별로 제한해. 결과: API 키별로 제한.">
+<img src="docs/demo.png" width="760" alt="예시 카드. AI가 쓴 코드 9,893줄, 내가 내린 결정 7개. AI: 메모리 카운터로 IP별 제한을 두는 것이 가장 간단합니다. 나: IP가 아니라 API 키별로 제한해. 결과: API 키별로 제한.">
 
 git에는 API 키별로 요청을 제한했다는 사실만 남습니다. 에이전트가 IP별 제한을 권했고 내가 거절했다는 사실은 남지 않습니다. 그 대화는 세션 기록에만 있는데, Claude Code는 기본적으로 [30일이 지나면 기록을 지웁니다](https://code.claude.com/docs/en/data-usage).
 
