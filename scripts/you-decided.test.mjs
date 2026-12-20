@@ -317,7 +317,7 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
     }],
   };
   const md = renderMarkdown(d, c);
-  assert.ok(md.includes('# You Decided') && md.includes('The AI wrote 2 lines. I made the calls.'));
+  assert.ok(md.includes('# You Decided') && md.includes('> **The AI wrote 2 lines, I made the calls**'));
   assert.ok(md.includes('### Key Decisions') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
   assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
   assert.ok(md.includes('1 decision, 2 quotes checked against the logs') && md.includes('- **Override**: 1\n'));
@@ -658,4 +658,12 @@ test('the card shows kinds as parts of the decision count, not as more totals', 
   assert.ok(!renderHtml(d, c).includes('<small>'), 'the report has filters for that');
   const many = { lang: 'en', projects: [{ name: 'app', decisions: ['override', 'stop', 'correction', 'challenge', 'scope'].map(dec) }] };
   assert.ok(renderCard(many, c).includes('<small>1 override, 1 correction, 1 challenge …</small>'), 'stops have their own row, and a cut list says so');
+});
+
+test('no page joins its labels with middle dots', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const m = c.sessions[0].moments[0];
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [{ topic: 'Cache', type: 'override', decided: 'SQLite', quote: 'SQLite로 해', ai_quote: m.before, moments: [m.id], key: true }] }] };
+  for (const page of [renderHtml(d, c), renderCard(d, c), renderMarkdown(d, c)]) assert.ok(!page.includes('·'));
+  assert.match(renderCard(d, c), /<div class="foot"><span><span>Claude Code<\/span><span>인용 2개 원문 대조<\/span><\/span>/);
 });
