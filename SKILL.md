@@ -56,6 +56,8 @@ This is your judgment, from reading the exchange; the script only checks facts. 
 | "Tests pass, 36 of 36" | "Shouldn't expired links return 410?" | Decision (correction or challenge) only if the work changed after it; otherwise a question |
 | "Method A or B?" | "No wait, what is B?" | Not a decision: "no" is only how the sentence starts |
 | "Shall I continue?" | "yes, double check please" | Not a decision, unless the step was risky (approval) |
+| "Write the docs first, or start on search?" | "Start on search" | Not a decision: picked the next step from the agent's list. It is one if the user gave a reason, changed the options, or the choice shaped the product |
+| any | runs a command or skill ("/review", "run the linter") | Not a decision: what they did with the result may be |
 | any | the same standing instruction in every message ("keep it simple") | One decision at most, where it first changed something |
 
 - Judge the meaning, never the wording. A blunt "no" can be nothing, and a polite question can turn the project around.
