@@ -33,14 +33,15 @@ node <this skill's folder>/scripts/you-decided.mjs show --session FILE [--page N
 
 The first lists the sessions with new moments, newest first. The second prints the new moments of one session, a page at a time.
 
+If extract prints a `warning` about logs it could not read, repeat it to the user in your final message: the result is missing whatever those logs hold.
+
 If extract says the folder holds several projects, show the user its list, ask which one (or `all`), and stop there.
 
 Read the pages yourself, in this conversation. Do not hand them to subagents: they do not get this skill's permissions and stop to ask for each command. Run one `show` command at a time, never a shell loop over sessions.
 
 Change `decisions.json` only with your file tools, in place: no copies or backups through the shell.
 
-**First run** (no `DIR/decisions.json` yet): the user is waiting to see what this is, so be quick. Read the newest sessions first, at most 4 pages in all, then do steps 2 and 3. If those pages hold no decision, keep reading until you find some, up to 15 pages.
-**Later runs**: read at most 15 pages.
+Read at most 15 pages in one run.
 When you stop with pages left, finish steps 2 and 3 with what you read, then tell the user how many new moments are left and that running the skill again continues from there.
 
 Go through the sessions one at a time, in the order listed, and the pages of a session in order. Moments already judged are not shown. If `decisions.json` exists, read it with your file tool, keep its decisions and add the new ones.

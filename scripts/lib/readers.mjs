@@ -1,10 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { HOME, redact, clip, clipEnds, textOf } from './text.mjs';
 
+// Logs that exist but could not be read; extract reports them so a missing session is never silent.
+const unread = new Set();
 export function* jsonl(file) {
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return; }
+  try {
+    const raw = fs.readFileSync(file);
+    text = (file.endsWith('.zst') ? zlib.zstdDecompressSync(raw) : raw).toString('utf8');
+  } catch (e) { if (e.code !== 'ENOENT') unread.add(file); return; }
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     try { yield JSON.parse(line); } catch {}
@@ -225,37 +232,82 @@ export function readClaude(home) {
   return out;
 }
 
-const codexRequest = (m) => m.split(/^## My request(?: for Codex)?:\s*$/m).at(-1).trim();
+const codexLog = /\.jsonl(\.zst)?$/;
+const codexRequest = (m) => spoken(m.split(/^## My request(?: for Codex)?:\s*$/m).at(-1));
+const inTag = (text, tag) => text.match(new RegExp(`^\\s*<${tag}[^>]*>\\s*([\\s\\S]*?)\\s*</${tag}>`))?.[1];
+const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
 export function readCodex(home) {
-  const out = [];
+  const sessions = new Map();
   for (const sub of ['sessions', 'archived_sessions']) {
     const root = path.join(home, '.codex', sub);
     let all = [];
     try { all = fs.readdirSync(root, { recursive: true }); } catch { continue; }
-    for (const f of all.map(String).filter((x) => x.endsWith('.jsonl'))) {
-      const s = newSession('codex', path.basename(f, '.jsonl').slice(-36));
-      let lastText = '';
-      for (const e of jsonl(path.join(root, f))) {
+    for (const f of all.map(String).filter((x) => codexLog.test(x)).sort()) {
+      const file = path.join(root, f);
+      const s = newSession('codex', path.basename(f).replace(codexLog, '').slice(-36));
+      const events = [...jsonl(file)];
+      if (events.find((e) => e.type === 'session_meta')?.payload?.source?.subagent) continue;
+      // Newer logs repeat a tool call as an item with the same id. Take each once: the call, or the item when there is no such call.
+      const items = new Set(events.filter((e) => e.payload?.type === 'item_completed').map((e) => e.payload.item?.id));
+      const calls = new Set(events.filter((e) => e.type === 'response_item' && /^(exec_command|shell|shell_command)$/.test(e.payload?.name)).map((e) => e.payload.call_id));
+      let lastText = '', replied = false;
+      const questions = {}, goals = new Set();
+      const heard = (ts, text) => {
+        const replies = parsed(inTag(text, 'send_user_message_question_reply') ?? '');
+        if (Array.isArray(replies)) addMoment(s, ts, 'choice', replies.map((r) => r?.answer).filter(Boolean).join('\n'), replies.map((r) => r?.question).join('\n\n'));
+        else if (codexRequest(text)) addMoment(s, ts, 'prompt', codexRequest(text), lastText);
+      };
+      const spoke = (text) => { if (text) { lastText = text; wrote(s, text); } };
+      for (const e of events) {
         const p = e.payload ?? {};
         if ((e.type === 'session_meta' || e.type === 'turn_context') && p.cwd) { s.cwd ||= p.cwd; continue; }
-        if (e.type === 'event_msg' && p.type === 'agent_message' && p.message) { lastText = p.message; wrote(s, p.message); }
-        else if (e.type === 'event_msg' && p.type === 'user_message' && p.message) addMoment(s, e.timestamp, 'prompt', codexRequest(p.message), lastText);
+        if (e.type === 'event_msg' && p.type === 'agent_message' && p.message) spoke(p.message);
+        else if (e.type === 'event_msg' && p.type === 'user_message' && p.message) heard(e.timestamp, p.message);
         else if (e.type === 'event_msg' && p.type === 'turn_aborted' && p.reason === 'interrupted') addMoment(s, e.timestamp, 'interrupt', '', lastText);
-        else if (e.type === 'response_item' && /call$/.test(p.type ?? '')) {
+        else if (e.type === 'event_msg' && p.type === 'item_completed') {
+          const i = p.item ?? {};
+          if (i.type === 'AgentMessage') spoke(textOf(i.content));
+          else if (i.type === 'UserMessage') heard(e.timestamp, textOf(i.content));
+          else if (i.type === 'FileChange' && i.status === 'completed') {
+            for (const [changed, c] of Object.entries(i.changes ?? {})) {
+              if (c?.type === 'add') wrote(s, '', c.content ?? '');
+              else if (c?.unified_diff) wrote(s, '', c.unified_diff.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1)).join('\n'));
+              touch(s, changed);
+            }
+          } else if (i.type === 'CommandExecution' && !calls.has(i.id)) {
+            const cwd = String(i.cwd ?? '').startsWith('file://') ? fileURLToPath(i.cwd) : i.cwd;
+            hint(s, cwd);
+            shell(s, [i.command].flat().at(-1), cwd);
+          }
+        } else if (e.type === 'response_item' && p.type === 'message') {
+          replied ||= p.role === 'assistant';
+          // The app logs a /goal as "User set the goal", and again when only its status changes.
+          const goal = p.role === 'user' && parsed(inTag(textOf(p.content), 'codex_internal_context')?.match(/^User set the goal: (".*")$/m)?.[1] ?? '');
+          if (goal && !goals.has(goal)) { goals.add(goal); heard(e.timestamp, goal); }
+        } else if (e.type === 'response_item' && p.type === 'function_call_output' && questions[p.call_id]) {
+          const said = Object.values(parsed(textOf(p.output))?.answers ?? {}).flatMap((x) => x?.answers ?? []).join('\n');
+          if (said) addMoment(s, e.timestamp, 'choice', said, questions[p.call_id]);
+        } else if (e.type === 'response_item' && /call$/.test(p.type ?? '')) {
           const raw = String(p.arguments ?? p.input ?? '');
-          let a = raw;
-          try { a = JSON.parse(raw); } catch {}
+          const a = parsed(raw) ?? raw;
+          if (p.name === 'request_user_input' && Array.isArray(a?.questions)) questions[p.call_id] = asked(a.questions);
           if (a?.workdir) hint(s, a.workdir);
-          const body = typeof a === 'string' ? a : [a?.cmd, a?.command, a?.input].flat().filter((x) => typeof x === 'string').join('\n');
-          if (body.includes('*** Begin Patch')) wrote(s, '', body.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n'));
-          for (const m of raw.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) touch(s, path.resolve(a?.workdir || s.cwd || '/', m[1].trim()));
+          if (!items.has(p.call_id) && p.name !== 'exec') {
+            const body = typeof a === 'string' ? a : [a?.cmd, a?.command, a?.input].flat().filter((x) => typeof x === 'string').join('\n');
+            if (body.includes('*** Begin Patch')) wrote(s, '', body.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n'));
+            for (const m of raw.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) touch(s, path.resolve(a?.workdir || s.cwd || '/', m[1].trim()));
+          }
           if (typeof a !== 'string') shell(s, [a?.cmd, a?.command].flat().filter((x) => typeof x === 'string').join('\n'), a?.workdir);
         }
       }
-      if (s.moments.length) out.push(finish(s));
+      if (replied && !s.moments.length) unread.add(file);
+      // Codex can keep a session both plain and compressed.
+      const other = sessions.get(s.session);
+      if (s.moments.length > (other?.moments.length ?? 0)) sessions.set(s.session, finish(s));
+      if (sessions.has(s.session)) unread.delete(file);
     }
   }
-  return out;
+  return [...sessions.values()];
 }
 
 export function readAntigravity(home) {
@@ -314,6 +366,7 @@ export function readAntigravity(home) {
 export const READERS = { claude: readClaude, codex: readCodex, antigravity: readAntigravity };
 
 export function extract(home, { agents = Object.keys(READERS), project, since, within } = {}) {
+  unread.clear();
   let sessions = agents.flatMap((a) => READERS[a](home));
   if (within) sessions = sessions.filter((s) => s.paths.some((p) => p === within || p.startsWith(within + path.sep)));
   if (since) sessions = sessions.map((s) => ({ ...s, moments: s.moments.filter((m) => m.ts >= since) })).filter((s) => s.moments.length);
@@ -335,5 +388,5 @@ export function extract(home, { agents = Object.keys(READERS), project, since, w
       seenIds.add(m.id);
     }
   }
-  return { generated: new Date().toISOString(), sessions };
+  return { generated: new Date().toISOString(), sessions, unread: [...unread] };
 }

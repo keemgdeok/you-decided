@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { extract, check, renderHtml, redact, writeExtract, readExtract, render, renderCard, shellEffects, showNew, keepOutOfGit, changedLines, browserCandidates, renderMarkdown, parseArgs, prepareOut } from './you-decided.mjs';
 
 const put = (file, rows) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); };
@@ -666,4 +668,79 @@ test('no page joins its labels with middle dots', () => {
   const d = { lang: 'ko', projects: [{ name: 'app', decisions: [{ topic: 'Cache', type: 'override', decided: 'SQLite', quote: 'SQLite로 해', ai_quote: m.before, moments: [m.id], key: true }] }] };
   for (const page of [renderHtml(d, c), renderCard(d, c), renderMarkdown(d, c)]) assert.ok(!page.includes('·'));
   assert.match(renderCard(d, c), /<div class="foot"><span><span>Claude Code<\/span><span>인용 2개 원문 대조<\/span><\/span>/);
+});
+
+const item = (i) => ({ type: 'event_msg', timestamp: ts, payload: { type: 'item_completed', item: i } });
+const says = (text) => item({ type: 'UserMessage', content: [{ type: 'text', text }] });
+const goal = (text) => ({ type: 'response_item', timestamp: ts, payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `<codex_internal_context source="user_goal">\nUser set the goal: ${JSON.stringify(text)}\nUser set goal status: "active".\n</codex_internal_context>` }] } });
+const newCodex = [
+  { type: 'session_meta', payload: { cwd: '/x/repos', source: 'vscode' } },
+  { type: 'response_item', timestamp: ts, payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>injected</environment_context>' }] } },
+  item({ type: 'AgentMessage', content: [{ type: 'Text', text: 'Use one cluster.' }] }),
+  says('# Files mentioned by the user:\n\n## a.py\n\n## My request for Codex:\nNo, two separate servers.'),
+  item({ type: 'FileChange', id: 'p1', status: 'completed', changes: { '/x/repos/app/a.py': { type: 'update', unified_diff: '@@ -1 +1,2 @@\n-a\n+b\n+c\n' }, '/x/repos/app/b.py': { type: 'add', content: 'one\n' }, '/x/repos/app/c.py': { type: 'delete', content: 'x\ny\n' } } }),
+  { type: 'response_item', timestamp: ts, payload: { type: 'custom_tool_call', name: 'apply_patch', call_id: 'p1', input: '*** Begin Patch\n*** Update File: /x/repos/app/a.py\n+b\n+c\n*** End Patch' } },
+  item({ type: 'CommandExecution', command: ['/bin/zsh', '-lc', 'git commit -m "feat: split servers"'], cwd: 'file:///x/repos/app' }),
+  says('<send_user_message_question_reply>\n[{"question":"Which store?","answer":"Kafka only"}]\n</send_user_message_question_reply>'),
+  { type: 'response_item', timestamp: ts, payload: { type: 'function_call', name: 'request_user_input', call_id: 'q1', arguments: JSON.stringify({ questions: [{ question: 'Who merges?', options: [{ label: 'Me' }, { label: 'You' }] }] }) } },
+  { type: 'response_item', timestamp: ts, payload: { type: 'function_call_output', call_id: 'q1', output: JSON.stringify({ answers: { who: { answers: ['Me'] } } }) } },
+  goal('Merge the PRs yourself'), goal('Merge the PRs yourself'),
+];
+const codexHome = (files) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-'));
+  for (const [name, body] of Object.entries(files)) {
+    const file = path.join(home, '.codex/sessions/2026/12/02', name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+  }
+  return home;
+};
+const lines = (events) => events.map((e) => JSON.stringify(e)).join('\n');
+
+test('Codex: the newer log format keeps messages, answers, goals, edits and commits', () => {
+  const c = extract(codexHome({ 'rollout-bbbbbbbb-1111.jsonl': lines(newCodex) }), { agents: ['codex'] });
+  const [s] = c.sessions;
+  assert.deepEqual(s.moments.map((m) => [m.kind, m.text]), [['prompt', 'No, two separate servers.'], ['choice', 'Kafka only'], ['choice', 'Me'], ['prompt', 'Merge the PRs yourself']]);
+  assert.equal(s.moments[0].before, 'Use one cluster.');
+  assert.equal(s.moments[1].before, 'Which store?');
+  assert.equal(s.moments[2].before, 'Who merges?\n- Me\n- You');
+  assert.deepEqual(s.moments[0].files, ['app/a.py', 'app/b.py', 'app/c.py']);
+  assert.equal(s.moments[0].ai_lines, 3, 'the same patch is not counted from the tool call too');
+  assert.deepEqual(s.moments[0].commits, ['feat: split servers']);
+  assert.deepEqual(c.unread, []);
+});
+
+test('Codex: edits and commits made before the format changed are kept, and counted once', () => {
+  const call = (name, call_id, args) => ({ type: 'response_item', timestamp: ts, payload: { type: 'function_call', name, call_id, arguments: JSON.stringify(args) } });
+  const patch = { type: 'response_item', timestamp: ts, payload: { type: 'custom_tool_call', name: 'apply_patch', call_id: 'c2', input: '*** Begin Patch\n*** Update File: /x/repos/app/a.py\n+b\n*** End Patch' } };
+  const c = extract(codexHome({ 'rollout-bbbbbbbb-4444.jsonl': lines([
+    { type: 'session_meta', payload: { cwd: '/x/repos' } }, says('Go'),
+    call('exec_command', 'c1', { cmd: 'git commit -m "old"', workdir: '/x/repos/app' }),
+    patch, item({ type: 'FileChange', id: 'c2', status: 'completed', changes: { '/x/repos/app/a.py': { type: 'update', unified_diff: '+b\n' } } }),
+    item({ type: 'CommandExecution', id: 'exec-1', command: ['zsh', '-lc', 'git commit -m "new"'], cwd: 'file:///x/repos/app' }),
+  ]) }), { agents: ['codex'] });
+  assert.deepEqual(c.sessions[0].moments[0].commits, ['old', 'new']);
+  assert.equal(c.sessions[0].moments[0].ai_lines, 1);
+});
+
+test('Codex: a subagent talking to itself is not the user', () => {
+  const sub = [{ type: 'session_meta', payload: { cwd: '/x/repos', source: { subagent: { other: 'guardian' } } } }, ...newCodex.slice(1)];
+  const c = extract(codexHome({ 'rollout-bbbbbbbb-2222.jsonl': lines(sub) }), { agents: ['codex'] });
+  assert.deepEqual([c.sessions, c.unread], [[], []]);
+});
+
+test('Codex: compressed logs are read, and a session kept in both forms counts once', { skip: !zlib.zstdCompressSync && 'needs Node 22.15' }, () => {
+  const name = 'rollout-bbbbbbbb-3333.jsonl';
+  const c = extract(codexHome({ [name]: lines(newCodex.slice(0, 5)), [`${name}.zst`]: zlib.zstdCompressSync(lines(newCodex)) }), { agents: ['codex'] });
+  assert.equal(c.sessions.length, 1);
+  assert.equal(c.sessions[0].moments.length, 4, 'the fuller copy wins');
+});
+
+test('logs that cannot be read are reported, never skipped in silence', () => {
+  const strange = [{ type: 'session_meta', payload: { cwd: '/x/repos' } }, { type: 'response_item', timestamp: ts, payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'hi' }] } }];
+  const home = codexHome({ 'rollout-cccccccc-1111.jsonl.zst': 'not zstd', 'rollout-cccccccc-2222.jsonl': lines(strange), 'rollout-cccccccc-3333.jsonl': lines(newCodex) });
+  assert.deepEqual(extract(home, { agents: ['codex'] }).unread.map((f) => path.basename(f)), ['rollout-cccccccc-1111.jsonl.zst', 'rollout-cccccccc-2222.jsonl']);
+  const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'you-decided.mjs');
+  const out = execFileSync(process.execPath, [cli, 'extract', '--all', '--home', home, '--out', path.join(home, 'out')], { encoding: 'utf8' });
+  assert.match(out, /warning: 2 log files could not be read/);
 });

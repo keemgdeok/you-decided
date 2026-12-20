@@ -14,7 +14,7 @@ Git records that the limiter is keyed by API key. It doesn't record that the age
 npx skills add keemgdeok/you-decided -g
 ```
 
-This uses the [skills](https://github.com/vercel-labs/skills) installer, which needs Node 22.20 or newer. On Node 20, clone the repository into `~/.claude/skills/you-decided` or `~/.codex/skills/you-decided` instead.
+This uses the [skills](https://github.com/vercel-labs/skills) installer, which needs Node 22.20 or newer. On Node 20, clone the repository into `~/.claude/skills/you-decided` or `~/.codex/skills/you-decided` instead. Codex compresses most of its logs, and reading those takes Node 22.15.
 
 Open a project you built with an agent and type `/you-decided` (`$you-decided` in Codex).
 
@@ -44,7 +44,7 @@ The quotes are checked. The choice of decisions is the agent's judgment, so it c
 
 ## Before you run it
 
-- **Time and cost:** The first run reads only recent sessions. Run it again to continue from there. Two first runs over 47 messages took 67 and 87 seconds, and cost $0.90 and $1.02 in Claude Code with Opus 5.5.
+- **Time and cost:** A project with 216 messages took 144 seconds and $2.34 in Claude Code with Opus 5.5. On a longer history it starts with the newest sessions and stops after 15 pages of logs. Run it again to continue.
 - **Privacy:** The script sends nothing. Your agent does read the logs, so they go to your model provider like any other session.
 - **Sharing:** Masking works on patterns and can miss things. A share version still shows project names and decision summaries. Look before you post.
 - **Line counts:** Estimates from the edits in the logs. A `+` means the log kept only part of them.
