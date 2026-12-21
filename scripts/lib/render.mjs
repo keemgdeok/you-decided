@@ -53,7 +53,6 @@ function sides(d, share) {
 }
 
 const headline = (s, L) => [s.wrote && L.wroteLines(s.wrote), L.made(s.mine.length)].filter(Boolean);
-// The two counts come first on both the report and the card.
 function counts(s, L) {
   const followed = s.all.length - s.mine.length;
   const sub = [s.wrote && L.wroteLines(s.wrote), ...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n)))].filter(Boolean);
