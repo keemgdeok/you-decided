@@ -30,10 +30,10 @@ const BASE_CSS = `:root{--bg:#f6f5f2;--panel:#fff;--ink:#16181c;--dim:#575c66;--
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Pretendard,"Apple SD Gothic Neo",-apple-system,system-ui,sans-serif;word-break:keep-all;overflow-wrap:break-word}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap;color:var(--dim);font-size:13px}
 .top b{color:var(--ink);letter-spacing:.08em}.top>span{display:flex;flex-wrap:wrap;gap:4px 14px}
-.claim{font-size:44px;line-height:1.2;font-weight:700;margin:0;letter-spacing:-.01em}.claim span{display:block;white-space:nowrap}.claim span:not(:last-child){color:var(--faint)}
-.hero>*{min-width:0}.hero>div:first-child{container-type:inline-size}.hero .claim{font-size:clamp(22px,8.2cqi,44px)}
-.tally{list-style:none;margin:20px 0 0;padding:0}.tally li{display:flex;gap:14px;align-items:baseline;padding:4px 0}
-.tally .n{font-variant-numeric:tabular-nums;font-weight:700;min-width:26px;text-align:right}.tally .w{color:var(--dim)}
+.sub{color:var(--dim);margin:44px 0 8px;text-align:center}.sub span+span:before{content:", "}
+.split{display:grid;grid-template-columns:1fr 72px 1fr;align-items:end;margin:0 0 10px}.split div{font-weight:700;line-height:1}.split .l{text-align:right;color:var(--faint)}
+.split small{display:block;font-size:15px;font-weight:600;margin-bottom:8px;color:var(--dim)}.split b{font-size:64px;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--ink)}.bar span{background:var(--faint)}
 .vs .topic{font-weight:700;margin:0 0 10px}
 .box{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;align-items:baseline}.box .topic{grid-column:1/-1}.box>*{min-width:0}
 .vl{display:contents}.vl>span{padding:5px 0;min-width:0}.vl>span:first-child{color:var(--dim);font-size:13px;white-space:nowrap}
@@ -53,10 +53,17 @@ function sides(d, share) {
 }
 
 const headline = (s, L) => [s.wrote && L.wroteLines(s.wrote), L.made(s.mine.length)].filter(Boolean);
+// The two counts come first on both the report and the card.
+function counts(s, L) {
+  const followed = s.all.length - s.mine.length;
+  const sub = [s.wrote && L.wroteLines(s.wrote), ...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n)))].filter(Boolean);
+  return `<p class="sub">${sub.map((x) => `<span>${esc(x)}</span>`).join('')}</p>
+<div class="split"><div class="l"><small>${esc(L.followed)}</small><b>${followed}</b></div><span></span><div><small>${esc(L.mine)}</small><b>${s.mine.length}</b></div></div>
+<div class="bar"><span style="width:${s.all.length ? Math.round((100 * followed) / s.all.length) : 0}%"></span></div>`;
+}
+
 function pieces(s, L, share, anchors) {
-  const claim = `<p class="claim">${headline(s, L).map((x) => `<span>${esc(x)}</span>`).join('')}</p>`;
   const stats = s.facts.map(([k, n]) => [n, L.noun(k, n)]);
-  const tally = `<ul class="tally">${stats.map(([n, w]) => `<li><span class="n">${n}</span><span class="w">${esc(w)}</span></li>`).join('')}</ul>`;
   const f = s.featured?.d;
   const vs = !f ? '' : `<div class="vs"><div class="box">
   <p class="topic">${txt(tidy(f.topic))}</p>
@@ -65,7 +72,7 @@ function pieces(s, L, share, anchors) {
   <div class="vl me"><span>${esc(L.me)}</span><span class="v">${!share && f.quote ? `“${txt(f.quote)}”` : txt(tidy(f.decided))}</span></div>
   ${f.outcome ? `<div class="vl out"><span>${esc(L.outcome)}</span><span class="v">${txt(tidy(f.outcome))}</span></div>` : ''}
 </div></div>`;
-  return { claim, tally, vs, wave: wave(s, L, [...stats, [s.all.length, L.noun('decision', s.all.length)]], anchors) };
+  return { vs, wave: wave(s, L, [...stats, [s.all.length, L.noun('decision', s.all.length)]], anchors) };
 }
 
 // Bars are what the AI wrote, short ticks the user's messages, tall ticks their decisions.
@@ -123,8 +130,6 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
   <ul class="rows">${byDate(list).map(row).join('\n')}</ul>
 </section>`;
   };
-  const followed = s.all.length - s.mine.length;
-  const sub = [s.wrote && L.wroteLines(s.wrote), ...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n)))].filter(Boolean);
 
   return `<!DOCTYPE html>
 <html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -133,10 +138,6 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
 <style>
 ${BASE_CSS}
 main{max-width:960px;margin:0 auto;padding:40px 24px 80px}
-.sub{color:var(--dim);margin:44px 0 8px;text-align:center}.sub span+span:before{content:", "}
-.split{display:grid;grid-template-columns:1fr 72px 1fr;align-items:end;margin:0 0 10px}.split div{font-weight:700;line-height:1}.split .l{text-align:right;color:var(--faint)}
-.split small{display:block;font-size:15px;font-weight:600;margin-bottom:8px;color:var(--dim)}.split b{font-size:64px;font-variant-numeric:tabular-nums}
-.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--ink)}.bar span{background:var(--faint)}
 section{margin-top:44px}h2{font-size:20px;margin:0 0 4px}.psum{color:var(--dim);margin:0 0 14px}
 .rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.rows>li{border-bottom:1px solid var(--line)}
 .head,summary{display:grid;grid-template-columns:88px 150px minmax(0,1fr) minmax(0,1fr) 18px;gap:14px;align-items:baseline}.head{color:var(--dim);font-size:13px;padding:0 2px 8px}
@@ -151,9 +152,7 @@ code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
 @media(max-width:720px){main{padding:28px 18px 64px}.split{grid-template-columns:1fr 24px 1fr}.split b{font-size:48px}.head{display:none}summary{grid-template-columns:1fr 18px;gap:2px 8px}summary>*{grid-column:1}summary:after{grid-column:2;grid-row:1}.ai,.mm{padding-left:32px;text-indent:-32px}summary i{display:inline-block;width:32px;text-indent:0;color:var(--dim);font-weight:400;font-size:13px}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
 </style></head><body><main>
 <header class="top"><b>YOU DECIDED</b><span>${[range, s.agents].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</span></header>
-<p class="sub">${sub.map((x) => `<span>${esc(x)}</span>`).join('')}</p>
-<div class="split"><div class="l"><small>${esc(L.followed)}</small><b>${followed}</b></div><span></span><div><small>${esc(L.mine)}</small><b>${s.mine.length}</b></div></div>
-<div class="bar"><span style="width:${s.all.length ? Math.round((100 * followed) / s.all.length) : 0}%"></span></div>
+${counts(s, L)}
 ${decisions.projects.map(section).join('\n')}
 </main></body></html>`;
 }
@@ -162,7 +161,7 @@ export function renderCard(decisions, candidates, { share = false } = {}) {
   const lang = decisions.lang ?? 'en';
   const L = LABELS[lang] ?? LABELS.en;
   const s = summarize(decisions, candidates);
-  const { claim, tally, vs, wave: wv } = pieces(s, L, share);
+  const { vs, wave: wv } = pieces(s, L, share);
   const quotes = s.all.reduce((n, { d }) => n + (norm(d.quote) ? 1 : 0) + (norm(d.ai_quote) ? 1 : 0), 0);
   const [m1, m2] = [monthOf(lang, s.first), monthOf(lang, s.last)];
   const months = m1 === m2 ? m1 : s.first?.slice(0, 4) === s.last?.slice(0, 4) && lang === 'ko' ? `${m1} ~ ${m2.slice(6)}` : `${m1} ~ ${m2}`;
@@ -176,15 +175,15 @@ export function renderCard(decisions, candidates, { share = false } = {}) {
 ${BASE_CSS}
 html,body{width:1200px;height:630px;overflow:hidden}
 .card{width:1200px;height:630px;padding:48px 64px 40px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto auto;column-gap:64px}
-.top{grid-column:1/-1;font-size:16px}.left{align-self:center;container-type:inline-size}.claim{font-size:clamp(30px,9.4cqi,50px)}
-.tally{margin-top:22px;font-size:18px}.tally li{padding:2px 0}
+.top{grid-column:1/-1;font-size:16px}.left{align-self:center}.left .sub{margin:0 0 22px;font-size:17px;text-align:left}
+.left .split{grid-template-columns:auto 56px auto;justify-content:start;margin-bottom:16px}.left .split .l{text-align:left}.left .split small{font-size:17px}.left .split b{font-size:88px}.left .bar{height:12px;border-radius:6px}
 .vs{align-self:center;font-size:18px}.box{column-gap:24px}.vl>span:first-child{font-size:14px}.vl.me .v{font-size:23px;line-height:1.35}
 .card>.wave{grid-column:1/-1;margin:8px 0 14px}.card>.wave{height:64px;font-size:14px}
 .foot{grid-column:1/-1;display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
 .foot span+span{margin-left:16px}
 </style></head><body><div class="card">
 <div class="top"><b>YOU DECIDED</b><span><span>${esc(who)}</span><span>${esc(months)}</span></span></div>
-<div class="left">${claim}${tally}</div>
+<div class="left">${counts(s, L)}</div>
 ${vs}
 ${wv}
 <div class="foot"><span>${[s.agents, !share && quotes && L.checked(quotes)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</span><span class="mono">${REPO}</span></div>
