@@ -58,13 +58,15 @@ This is your judgment, from reading the exchange; the script only checks facts. 
 | "Method A or B?" | "No wait, what is B?" | Not a decision: "no" is only how the sentence starts |
 | "Shall I continue?" | "yes, double check please" | Not a decision, unless the step was risky (approval) |
 | "Write the docs first, or start on search?" | "Start on search" | Not a decision: picked the next step from the agent's list. It is one if the user gave a reason, changed the options, or the choice shaped the product |
+| "Write to both Kafkas directly (Recommended), or route and replicate?" | "Write to both Kafkas directly (Recommended)" | Followed: took the design the agent recommended. Same for "yes" or "agreed" to a recommendation the agent stated |
+| "Name it RoutedPublisher (Recommended)?" | picks it | Followed, even if it looks small: the agent chose how the product works. Leave out only steps, tooling and setup |
 | any | runs a command or skill ("/review", "run the linter") | Not a decision: what they did with the result may be |
 | any | the same standing instruction in every message ("keep it simple") | One decision at most, where it first changed something |
 
 - Judge the meaning, never the wording. A blunt "no" can be nothing, and a polite question can turn the project around.
-- Prefer the few that mattered over many that did not. If you would not bring it up when explaining the project to a colleague, leave it out.
-- If the user later reversed a decision, keep the final one, updating the earlier entry, and say so in `outcome`.
-- Do not flatter. If the agent recommended and the user just agreed, it is the agent's decision: when it shaped the work, record it with `"followed": true` so the report shows it on the AI side. Picking the option marked `(Recommended)` is one.
+- Prefer the few that mattered over many that did not. If you would not bring it up when explaining the project to a colleague, leave it out. Followed design choices are the exception: record each one, since they show how much the agent decided.
+- If the user later reversed a decision, keep the final one, updating the earlier entry, and say so in `outcome`. If the earlier one was followed, keep both: the follow, with the reversal in its `outcome`, and the user's reversal.
+- Do not flatter. If the agent recommended a design and the user just agreed, it is the agent's decision: record it with `"followed": true` so the report shows it on the AI side. An answer that picks the option marked `(Recommended)` is one; when one message answers several questions, record one per question.
 
 ## 2. Write `DIR/decisions.json`
 
