@@ -2,7 +2,9 @@
 
 English | [한국어](README.ko.md)
 
-A skill for Claude Code and Codex that reads your past agent sessions and sorts the decisions into the ones you made and the ones where you took the AI's recommendation, with quotes from the logs.
+**AI wrote the code. Who made the calls?**
+
+A skill for Claude Code and Codex. It reads your agent sessions and shows which decisions were yours and which were the AI's, with quotes from the logs.
 
 <img src="docs/report.png" width="760" alt="Sample report. Followed the AI 1, decided myself 7. Each row shows what the AI proposed next to what I decided, such as per-IP limit against per API key.">
 
