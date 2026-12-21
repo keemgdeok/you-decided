@@ -31,7 +31,7 @@ Files go to `.you-decided/` in your project, which git ignores.
 - `report.html`: how many decisions you made and how many times you went with the AI, then every decision with what the AI said next to what you said
 - `card.png`: one decision as an image to share (needs Chrome, Chromium or Edge)
 
-<img src="docs/demo.png" width="560" alt="Sample card. AI wrote 9,893 lines, I made 7 decisions. AI: The simplest option is a per-IP limit with an in-memory counter. Me: Limit per API key, not per IP. Outcome: Limiter keyed by API key.">
+<img src="docs/demo.png" width="560" alt="Sample card. Followed the AI 1, decided myself 7. AI wrote 9,893 lines, 47 messages. AI: The simplest option is a per-IP limit with an in-memory counter. Me: Limit per API key, not per IP. Outcome: Limiter keyed by API key.">
 
 - `decisions.json`: the data behind both, which you can edit
 

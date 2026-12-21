@@ -31,7 +31,7 @@ npx github:keemgdeok/you-decided demo
 - `report.html`: 내가 정한 결정과 AI를 따른 결정의 개수, 그리고 결정마다 AI가 한 말과 내가 한 말을 나란히
 - `card.png`: 공유용으로 결정 하나를 담은 이미지 (Chrome, Chromium, Edge 중 하나 필요)
 
-<img src="docs/demo.png" width="560" alt="예시 카드. AI가 쓴 코드 9,893줄, 내가 내린 결정 7개. AI: 메모리 카운터로 IP별 제한을 두는 것이 가장 간단합니다. 나: IP가 아니라 API 키별로 제한해. 결과: API 키별로 제한.">
+<img src="docs/demo.png" width="560" alt="예시 카드. AI를 따름 1, 내가 정함 7. AI가 쓴 코드 9,893줄, 메시지 47개. AI: 메모리 카운터로 IP별 제한을 두는 것이 가장 간단합니다. 나: IP가 아니라 API 키별로 제한해. 결과: API 키별로 제한.">
 
 - `decisions.json`: 위 두 파일의 데이터, 직접 고쳐도 됨
 

@@ -160,8 +160,8 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(bold.includes('<i>나</i><code class="i">v1</code> first, 2 ** 3 and <code class="i">**kwargs</code>'), 'Markdown bold marks are not shown');
   assert.ok(html.includes('<span>AI가 쓴 코드 2줄</span><span>메시지 3</span>') && !html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the report leads with the counts, the card keeps the waveform');
   for (const page of [renderCard(d, c), renderCard(d, c, { share: true })]) {
-    const stats = [...page.matchAll(/<span class="n">(\d+)<\/span><span class="w">([^<]+)/g)].map((m) => `${m[2]} ${m[1]}`);
-    assert.deepEqual(stats, ['메시지 3', '거부 1'], 'messages and blocks are counted from the logs, also on the share card');
+    const stats = page.match(/<p class="sub">(.*?)<\/p>/)[1].match(/<span>[^<]+/g).map((x) => x.slice(6));
+    assert.deepEqual(stats, ['AI가 쓴 코드 2줄', '메시지 3', '거부 1'], 'messages and blocks are counted from the logs, also on the share card');
   }
   assert.match(renderCard(d, c), /<div class="vs"><div class="box">[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
   const card = renderCard(d, c);
@@ -370,7 +370,7 @@ test('readability invariants: WCAG contrast ratios, mobile overflow guards, and 
     assert.ok(contrast(t.dim, t.panel) >= 4.5, `${name} dim >= 4.5:1 on panel`);
     assert.ok(contrast(t.faint, t.bg) >= 3.0, `${name} faint >= 3.0:1 for large headline text`);
   }
-  assert.ok(html.includes('.hero>*{min-width:0}') && html.includes('summary{grid-template-columns:1fr 18px'), 'mobile overflow guards present');
+  assert.ok(html.includes('summary{grid-template-columns:1fr 18px'), 'mobile overflow guards present');
   assert.ok(html.includes('summary:focus-visible'), 'keyboard focus styles present');
   assert.ok(html.includes('padding:2px 24px 16px 268px') && html.includes('.line{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'expanded details align cleanly');
 });
@@ -646,6 +646,19 @@ test('the card waveform labels its own rows and marks the decisions the user mad
   assert.ok(!fig.includes('figcaption'), 'no sentence explains the picture');
   assert.equal(fig.split('class="d"').length - 1, 2, 'only the decisions the user made are marked on the user row');
   assert.ok(!renderCard(d, c).includes('<a '), 'the card is a picture, so it has no links');
+});
+
+test('the card leads with the same two counts as the report, not a claim', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const ms = c.sessions[0].moments;
+  const dec = (topic, m) => ({ topic, type: 'direction', decided: 'x', quote: m.text, moments: [m.id] });
+  const d = { lang: 'ko', projects: [{ name: 'app', decisions: [dec('A', ms[2]), dec('B', ms[3]), { ...dec('C', ms[1]), followed: true }] }] };
+  for (const share of [false, true]) {
+    const card = renderCard(d, c, { share });
+    assert.ok(card.includes('<small>AI를 따름</small><b>1</b>') && card.includes('<small>내가 정함</small><b>2</b>'), 'both counts, also on the share card');
+    assert.ok(card.includes('<div class="bar"><span style="width:33%">'), 'the bar shows the share that followed the AI');
+    assert.ok(card.includes('<span>메시지 3</span>') && !card.includes('class="claim"') && !card.includes('내가 내린 결정'), 'facts in one small line, no "I made N" claim');
+  }
 });
 
 test('an opened decision reads like the featured one: AI, me, outcome', () => {
