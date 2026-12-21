@@ -52,7 +52,6 @@ function sides(d, share) {
   return [share ? ['', ''] : d.ai_proposed ? ['s', d.ai_proposed] : d.ai_quote ? ['q', d.ai_quote, d.ai_quote_translation] : ['s', '—'], ['s', d.decided]];
 }
 
-const headline = (s, L) => [s.wrote && L.wroteLines(s.wrote), L.made(s.mine.length)].filter(Boolean);
 function counts(s, L) {
   const followed = s.all.length - s.mine.length;
   const sub = [s.wrote && L.wroteLines(s.wrote), ...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n)))].filter(Boolean);
@@ -197,10 +196,10 @@ export function renderMarkdown(decisions, candidates, { share = false } = {}) {
   const s = summarize(decisions, candidates);
   const { dateOf } = s;
   const range = !s.first ? '' : s.first === s.last ? s.first : `${s.first} ~ ${s.last}`;
-  const meta = [...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n))), range, s.agents].filter(Boolean).join(', ');
+  const meta = [s.wrote && L.wroteLines(s.wrote), ...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n))), range, s.agents].filter(Boolean).join(', ');
   const quotes = s.all.reduce((n, { d }) => n + (norm(d.quote) ? 1 : 0) + (norm(d.ai_quote) ? 1 : 0), 0);
   const byDate = (list) => [...list].sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
-  const out = ['# You Decided', '', `> **${headline(s, L).join(', ')}**`];
+  const out = ['# You Decided', '', `> **${L.followed} ${s.all.length - s.mine.length}, ${L.mine} ${s.mine.length}**`];
   if (meta) out.push(`> ${meta}`);
   for (const p of decisions.projects) {
     const list = byDate(p.decisions ?? []);
