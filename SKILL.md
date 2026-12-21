@@ -64,7 +64,7 @@ This is your judgment, from reading the exchange; the script only checks facts. 
 - Judge the meaning, never the wording. A blunt "no" can be nothing, and a polite question can turn the project around.
 - Prefer the few that mattered over many that did not. If you would not bring it up when explaining the project to a colleague, leave it out.
 - If the user later reversed a decision, keep the final one, updating the earlier entry, and say so in `outcome`.
-- Do not flatter. If the agent chose and the user just agreed, it is the agent's decision.
+- Do not flatter. If the agent recommended and the user just agreed, it is the agent's decision: when it shaped the work, record it with `"followed": true` so the report shows it on the AI side. Picking the option marked `(Recommended)` is one.
 
 ## 2. Write `DIR/decisions.json`
 
@@ -77,7 +77,8 @@ This is your judgment, from reading the exchange; the script only checks facts. 
     "summary": "what the project is, one sentence",
     "decisions": [{
       "topic": "the feature or area, a few words",
-      "type": "direction | override | scope | correction | challenge | approval | stop | rejection",
+      "type": "direction | override | scope | correction | challenge | approval | stop | rejection; leave out when followed",
+      "followed": "optional true: the user took the agent's recommendation as it was; ai_quote is that recommendation and quote is the user's pick or yes",
       "ai_proposed": "what the agent proposed or was doing, from `before`",
       "ai_quote": "the agent's exact words from a cited moment's `before`: required for override",
       "ai_quote_translation": "optional: ai_quote in the report's language",
@@ -104,7 +105,7 @@ Rules:
 - Set `lang` to the user's language (`ko` or `en`; use `en` for any other) and write project `summary`, `topic`, `decided`, `ai_proposed`, `outcome` in that language. Quotes stay in the user's original words.
 - Write `topic`, `decided`, `ai_proposed` and `outcome` as short phrases: no closing period, no middle dot (·). Use a comma or "and" instead. One phrase per field; do not join two sentences with a period.
 - Write them the way the user would say it to a teammate: name the thing that changed ("keys, not IPs"), not its importance. State the decision, not the act of deciding: "the goal is Active-Active", not "corrected the goal to Active-Active". Picked options, stops and rejections still say so. Drop words such as key, clear, robust, comprehensive, 핵심적인, 명확한, 종합적으로.
-- Mark 1 to 5 decisions `"key": true` (at most 5 in the whole report): the ones a reader must see first, such as overriding the agent, catching its mistake, or a direction that shaped the project. The report shows these opened and the rest as one line each.
+- Mark 1 to 5 decisions `"key": true` (at most 5 in the whole report): the ones a reader must see first, such as overriding the agent, catching its mistake, or a direction that shaped the project. The Markdown export lists these first, with their quotes.
 - Do not invent dates, commits, proposals or outcomes. If you do not know, leave the field out.
 - When adding to an existing `decisions.json`, keep its decisions and append the new ones.
 - Masked values like `[email]`, `[ip]`, `[redacted]` stay masked; never try to recover them.

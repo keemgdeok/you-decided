@@ -14,13 +14,14 @@ function summarize(decisions, candidates) {
   const dates = candidates.sessions.flatMap((s) => s.moments).map((m) => m.ts).filter(Boolean).sort();
   const rank = ({ d }) => [d.featured ? 0 : 1, d.type === 'override' && norm(d.ai_quote) ? 0 : 1, d.key ? 0 : 1, TYPE_RANK.indexOf(d.type)];
   const cmp = (a, b) => rank(a).reduce((r, x, i) => r || x - rank(b)[i], 0) || dateOf(a.d).localeCompare(dateOf(b.d));
-  const featured = [...all].sort(cmp)[0];
+  const mine = all.filter(({ d }) => !d.followed);
+  const featured = [...mine].sort(cmp)[0];
   const kinds = candidates.sessions.flatMap((x) => x.moments.map((m) => m.kind));
   const facts = [['prompt', 'choice'], ['interrupt'], ['reject']].map((ks) => [ks[0], kinds.filter((x) => ks.includes(x)).length]).filter(([, n]) => n);
   const lines = candidates.sessions.reduce((n, x) => n + x.moments.reduce((k, m) => k + (m.ai_lines ?? 0), 0), 0);
   // Antigravity cuts long edits in its logs, so its count is a floor.
   const wrote = lines && lines.toLocaleString('en') + (candidates.sessions.some((x) => x.agent === 'antigravity') ? '+' : '');
-  return { moments, all, dateOf, facts, wrote, first: dates[0]?.slice(0, 10), last: dates.at(-1)?.slice(0, 10), featured,
+  return { moments, all, dateOf, facts, wrote, first: dates[0]?.slice(0, 10), last: dates.at(-1)?.slice(0, 10), featured, mine,
     agents: [...new Set(candidates.sessions.map((s) => AGENT_NAMES[s.agent]))].join(', ') };
 }
 
@@ -45,7 +46,13 @@ const txt = (v) => esc(v).split(/`([^`\n]+)`/).map((x, i) => (i % 2 ? `<code cla
 const monthOf = (lang, d) => !d ? '' : lang === 'ko' ? `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월`
   : new Date(d + 'T00:00:00Z').toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-const headline = (s, L) => [s.wrote && L.wroteLines(s.wrote), L.made(s.all.length)].filter(Boolean);
+// A decision's two sides, [AI, me], as [kind, text, translation]: kind 'q' is someone's exact words, 's' a summary.
+function sides(d, share) {
+  if (d.followed) return share ? [['s', d.decided], ['', '']] : [['q', d.ai_quote, d.ai_quote_translation], ['q', d.quote, d.quote_translation]];
+  return [share ? ['', ''] : d.ai_proposed ? ['s', d.ai_proposed] : d.ai_quote ? ['q', d.ai_quote, d.ai_quote_translation] : ['s', '—'], ['s', d.decided]];
+}
+
+const headline = (s, L) => [s.wrote && L.wroteLines(s.wrote), L.made(s.mine.length)].filter(Boolean);
 function pieces(s, L, share, anchors) {
   const claim = `<p class="claim">${headline(s, L).map((x) => `<span>${esc(x)}</span>`).join('')}</p>`;
   const stats = s.facts.map(([k, n]) => [n, L.noun(k, n)]);
@@ -63,7 +70,7 @@ function pieces(s, L, share, anchors) {
 
 // Bars are what the AI wrote, short ticks the user's messages, tall ticks their decisions.
 function wave(s, L, stats, anchors, bins = 120) {
-  const picked = new Map(s.all.flatMap(({ d }) => (d.moments ?? []).slice(0, 1).map((id) => [id, d])));
+  const picked = new Map(s.mine.flatMap(({ d }) => (d.moments ?? []).slice(0, 1).map((id) => [id, d])));
   const ms = [...s.moments.values()].sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
   if (!ms.some((m) => m.ai_chars)) return '';
   const n = Math.min(bins, ms.length);
@@ -93,26 +100,31 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
   const s = summarize(decisions, candidates);
   const { dateOf } = s;
   const range = !s.first ? '' : s.first === s.last ? s.first : `${s.first} ~ ${s.last}`;
-  const anchors = new Map(decisions.projects.flatMap((p, pi) => (p.decisions ?? []).map((d, di) => [d, `d-${pi}-${di}`])));
   const byDate = (list) => [...list].sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   const line = (label, v, cls = '') => `<div class="line${cls}"><span>${esc(label)}</span><div>${v}</div></div>`;
   const detail = (d) => [
-    share ? '' : d.ai_quote ? line('AI', `“${txt(d.ai_quote)}”${d.ai_quote_translation ? ` (${txt(tidy(d.ai_quote_translation))})` : ''}`)
-      : d.ai_proposed ? line('AI', txt(tidy(d.ai_proposed))) : '',
-    !share && d.quote ? line(L.me, `“${txt(d.quote)}”${d.quote_translation ? ` (${txt(tidy(d.quote_translation))})` : ''}`, ' me') : '',
+    // The row already shows the summary or, for a followed decision, both quotes.
+    share || d.followed || !d.ai_quote || !d.ai_proposed ? '' : line('AI', `“${txt(d.ai_quote)}”${d.ai_quote_translation ? ` (${txt(tidy(d.ai_quote_translation))})` : ''}`),
+    !share && !d.followed && d.quote ? line(L.me, `“${txt(d.quote)}”${d.quote_translation ? ` (${txt(tidy(d.quote_translation))})` : ''}`, ' me') : '',
     d.outcome ? line(L.outcome, txt(tidy(d.outcome))) : '',
     !share && d.evidence?.length ? line(L.evidence, `<code>${d.evidence.map(esc).join(',</code> <code>')}</code>`) : '',
   ].filter(Boolean).join('\n    ');
-  const row = (d) => `<li><details${d.key && d !== s.featured?.d ? ' open' : ''}><summary><span class="d">${esc(dateOf(d))}</span><span class="what"><b>${txt(tidy(d.topic))}</b> <span>${txt(tidy(d.decided))}</span></span></summary>
-  <div class="more" id="${anchors.get(d)}">${detail(d)}</div></details></li>`;
+  const cell = ([k, v, tr]) => !v ? '' : k === 'q' ? `“${txt(v)}”${tr ? ` (${txt(tidy(tr))})` : ''}` : txt(tidy(v));
+  const row = (d) => {
+    const [a, m] = sides(d, share).map(cell);
+    return `<li class="by-${d.followed ? 'ai' : 'me'}"><details><summary><span class="d">${esc(dateOf(d))}</span><b class="tp">${txt(tidy(d.topic))}</b> <span class="ai">${a && `<i>AI</i>${a}`}</span> <span class="mm">${m && `<i>${esc(L.me)}</i>${m}`}</span></summary>
+  <div class="more">${detail(d)}</div></details></li>`;
+  };
   const section = (p, i) => {
     const list = p.decisions ?? [];
     return `<section>
   <h2>${esc(p.name)}</h2>${p.summary ? `<p class="psum">${txt(tidy(p.summary))}</p>` : ''}
+  <div class="head"><span></span><span></span><span>AI</span><span>${esc(L.me)}</span></div>
   <ul class="rows">${byDate(list).map(row).join('\n')}</ul>
 </section>`;
   };
-  const { claim, tally, vs, wave: wv } = pieces(s, L, share, anchors);
+  const followed = s.all.length - s.mine.length;
+  const sub = [s.wrote && L.wroteLines(s.wrote), ...s.facts.map(([k, n]) => L.tag(n, L.noun(k, n)))].filter(Boolean);
 
   return `<!DOCTYPE html>
 <html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -120,25 +132,28 @@ export function renderHtml(decisions, candidates, { share = false } = {}) {
 <title>YOU DECIDED</title>
 <style>
 ${BASE_CSS}
-main{max-width:900px;margin:0 auto;padding:40px 24px 80px}
-.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:48px;margin:40px 0 40px;align-items:start}
-.rows>li:has(.more:target){display:block!important;background:color-mix(in srgb,var(--ink) 5%,transparent)}.more{scroll-margin-top:80px}
-.vs .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+main{max-width:960px;margin:0 auto;padding:40px 24px 80px}
+.sub{color:var(--dim);margin:44px 0 8px;text-align:center}.sub span+span:before{content:", "}
+.split{display:grid;grid-template-columns:1fr 72px 1fr;align-items:end;margin:0 0 10px}.split div{font-weight:700;line-height:1}.split .l{text-align:right;color:var(--faint)}
+.split small{display:block;font-size:15px;font-weight:600;margin-bottom:8px;color:var(--dim)}.split b{font-size:64px;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--ink)}.bar span{background:var(--faint)}
 section{margin-top:44px}h2{font-size:20px;margin:0 0 4px}.psum{color:var(--dim);margin:0 0 14px}
 .rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.rows>li{border-bottom:1px solid var(--line)}
-summary{display:grid;grid-template-columns:92px minmax(0,1fr) 18px;gap:12px;align-items:baseline;padding:11px 6px 11px 2px;cursor:pointer;list-style:none;border-radius:4px}
+.head,summary{display:grid;grid-template-columns:88px 150px minmax(0,1fr) minmax(0,1fr) 18px;gap:14px;align-items:baseline}.head{color:var(--dim);font-size:13px;padding:0 2px 8px}
+summary{padding:11px 2px;cursor:pointer;list-style:none;border-radius:4px}
 summary::-webkit-details-marker{display:none}summary:after{content:"▸";color:var(--dim);font-size:13px;justify-self:end}details[open] summary:after{content:"▾";color:var(--ink)}
-summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}summary:hover:after{color:var(--ink)}summary:hover .what b{text-decoration:underline}
+summary:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}summary:hover:after{color:var(--ink)}summary:hover .tp{text-decoration:underline}
 summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.d{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.what{min-width:0}.what b,.what span{display:block}.what span{color:var(--dim);text-wrap:balance}
-.more{padding:2px 24px 16px 106px}
+.d{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}.tp{min-width:0}.ai,.mm{min-width:0;color:var(--dim);text-wrap:balance}.by-me .mm,.by-ai .ai{color:var(--ink);font-weight:600}summary i{display:none;font-style:normal}
+.more{padding:2px 24px 16px 268px}
 .line{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:baseline;font-size:13.5px;line-height:1.55;color:var(--dim);margin:4px 0}.line>div{min-width:0;white-space:pre-wrap;text-wrap:balance}.line.me>div{color:var(--ink);font-size:15px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
-@media(max-width:720px){main{padding:28px 18px 64px}.hero{grid-template-columns:1fr;gap:28px;margin:28px 0 32px}.claim span{white-space:normal}.hero .claim{font-size:clamp(22px,7.2cqi,36px)}summary{grid-template-columns:1fr 18px}.what{grid-column:1/3;order:3}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
+@media(max-width:720px){main{padding:28px 18px 64px}.split{grid-template-columns:1fr 24px 1fr}.split b{font-size:48px}.head{display:none}summary{grid-template-columns:1fr 18px;gap:2px 8px}summary>*{grid-column:1}summary:after{grid-column:2;grid-row:1}.ai,.mm{padding-left:32px;text-indent:-32px}summary i{display:inline-block;width:32px;text-indent:0;color:var(--dim);font-weight:400;font-size:13px}.more{padding:2px 6px 14px 2px}.line{grid-template-columns:72px minmax(0,1fr);gap:8px}code{white-space:normal;word-break:break-all}}
 </style></head><body><main>
 <header class="top"><b>YOU DECIDED</b><span>${[range, s.agents].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</span></header>
-<div class="hero"><div>${claim}${tally}</div>${vs}</div>
-${wv}
+<p class="sub">${sub.map((x) => `<span>${esc(x)}</span>`).join('')}</p>
+<div class="split"><div class="l"><small>${esc(L.followed)}</small><b>${followed}</b></div><span></span><div><small>${esc(L.mine)}</small><b>${s.mine.length}</b></div></div>
+<div class="bar"><span style="width:${s.all.length ? Math.round((100 * followed) / s.all.length) : 0}%"></span></div>
 ${decisions.projects.map(section).join('\n')}
 </main></body></html>`;
 }
@@ -207,9 +222,11 @@ export function renderMarkdown(decisions, candidates, { share = false } = {}) {
       }
     }
     if (list.length) {
-      out.push('', `| ${L.mdCols.join(' | ')} |`, '|---|---|---|---|');
+      out.push('', `| ${L.mdCols.join(' | ')} |`, '|---|---|---|---|---|');
       for (const d of list) {
-        out.push(`| ${mdCell(dateOf(d))} | ${mdCell(tidy(d.topic))} | ${mdCell(tidy(d.decided))} | ${mdCell(tidy(d.outcome))} |`);
+        // The side that decided is bold, as it is strong in the report.
+        const [a, m] = sides(d, share).map(([k, v], i) => (!v ? '' : (b => ((i === 0) === Boolean(d.followed) ? `**${b}**` : b))(k === 'q' ? `"${mdCell(v)}"` : mdCell(tidy(v)))));
+        out.push(`| ${mdCell(dateOf(d))} | ${mdCell(tidy(d.topic))} | ${a} | ${m} | ${mdCell(tidy(d.outcome))} |`);
       }
     }
   }

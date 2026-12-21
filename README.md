@@ -28,7 +28,7 @@ npx github:keemgdeok/you-decided demo
 
 Files go to `.you-decided/` in your project, which git ignores.
 
-- `report.html`: every decision, with what the AI said, what you said and what happened
+- `report.html`: how many decisions you made and how many times you went with the AI, then every decision with what the AI said next to what you said
 - `card.png`: one decision as an image (needs Chrome, Chromium or Edge)
 - `decisions.json`: the data behind both, which you can edit
 

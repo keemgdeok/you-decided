@@ -49,6 +49,17 @@
           ]
         },
         {
+          "topic": "429 response body",
+          "followed": true,
+          "ai_quote": "JSON error with a retry hint (Recommended)",
+          "decided": "JSON error with a retry hint",
+          "quote": "JSON error with a retry hint (Recommended)",
+          "outcome": "429s return the error and a retry_after field",
+          "moments": [
+            "cdemo0001-3f4"
+          ]
+        },
+        {
           "topic": "Production migration",
           "type": "rejection",
           "ai_proposed": "Run the new migration against the production database",

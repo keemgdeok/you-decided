@@ -126,6 +126,10 @@ test('check: quotes are required and must be real; overrides must quote the agen
     { topic: 'Build folder', type: 'rejection', decided: 'Kept the build folder', moments: [m2] },
   ] }] };
   assert.deepEqual(check(good, c), []);
+  const took = { projects: [{ name: 'app', decisions: [{ topic: 'Cache', followed: true, decided: 'Redis', quote: 'SQLite로 해', ai_quote: 'I suggest Redis', moments: [m1] }] }] };
+  assert.deepEqual(check(took, c), [], 'a followed decision needs no type');
+  const noAi = { projects: [{ name: 'app', decisions: [{ ...took.projects[0].decisions[0], ai_quote: undefined }] }] };
+  assert.ok(check(noAi, c).some((e) => e.includes('"ai_quote" is missing')), 'a followed decision quotes what the agent recommended');
   const bad = { lang: 'fr', projects: [{ name: 'app', decisions: [
     { topic: 'Cache', type: 'vibes', decided: 'x', quote: 'I never said this', evidence: ['src/other.py'], moments: [m1, 'nope'] },
     { topic: 'Cache', type: 'direction', decided: 'x', moments: [m1] },
@@ -149,17 +153,17 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(!html.includes('<script>alert') && html.includes('&lt;script&gt;'), 'escaped');
   const ticked = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: 'drop `<b>ops</b>`' }] }] }, c);
   assert.ok(ticked.includes('<code class="i">&lt;b&gt;ops&lt;/b&gt;</code>'), 'backticks become escaped inline code');
-  assert.ok(html.includes('<span>내가 내린 결정 1개</span>'), 'labels follow lang');
+  assert.ok(html.includes('<small>내가 정함</small><b>1</b>'), 'labels follow lang');
   assert.ok(html.includes('<details>'), 'every decision is a row');
-  assert.ok(html.includes('<b>Cache</b> <span>SQLite</span>') && html.includes('.what b,.what span{display:block}'), 'the topic has its own line, and copied text keeps them apart');
+  assert.ok(html.includes('<b class="tp">Cache</b> <span class="ai">') && html.includes('</span> <span class="mm"><i>나</i>SQLite</span>'), 'topic, AI and me are separate cells, and copied text keeps them apart');
   const bold = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...d.projects[0].decisions[0], decided: '**`v1` first**, 2 ** 3 and `**kwargs`' }] }] }, c);
-  assert.ok(bold.includes('<span><code class="i">v1</code> first, 2 ** 3 and <code class="i">**kwargs</code>'), 'Markdown bold marks are not shown');
-  assert.ok(html.includes('<span>AI가 쓴 코드 2줄</span>') && html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the headline counts the lines the agent wrote and the waveform is drawn');
-  for (const page of [html, renderCard(d, c, { share: true })]) {
+  assert.ok(bold.includes('<i>나</i><code class="i">v1</code> first, 2 ** 3 and <code class="i">**kwargs</code>'), 'Markdown bold marks are not shown');
+  assert.ok(html.includes('<span>AI가 쓴 코드 2줄</span><span>메시지 3</span>') && !html.includes('<figure class="wave">') && renderCard(d, c).includes('class="wave"'), 'the report leads with the counts, the card keeps the waveform');
+  for (const page of [renderCard(d, c), renderCard(d, c, { share: true })]) {
     const stats = [...page.matchAll(/<span class="n">(\d+)<\/span><span class="w">([^<]+)/g)].map((m) => `${m[2]} ${m[1]}`);
     assert.deepEqual(stats, ['메시지 3', '거부 1'], 'messages and blocks are counted from the logs, also on the share card');
   }
-  assert.match(html, /<div class="vs"><div class="box">[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
+  assert.match(renderCard(d, c), /<div class="vs"><div class="box">[\s\S]*I suggest Redis/, 'the override with the AI quote is featured');
   const card = renderCard(d, c);
   assert.ok(card.includes('I suggest Redis') && card.includes('1200px') && !/https?:/.test(card.replace(/content="[^"]*"/g, '')), 'card has the featured quotes and no network');
   assert.ok(!renderCard(d, c, { share: true }).includes('I suggest Redis'), 'share card has no quotes');
@@ -167,13 +171,17 @@ test('render: escapes log text, follows lang, share hides quotes and paths, no n
   assert.ok(card.includes('인용 2개 원문 대조') && !html.includes('<footer'), 'the card counts checked quotes; the report has no footer');
   const two = { ...d, projects: [{ ...d.projects[0], decisions: [d.projects[0].decisions[0], { ...d.projects[0].decisions[0], topic: 'Picked', type: 'scope', ai_quote: undefined, featured: true }] }] };
   assert.deepEqual(check(two, c), []);
-  assert.match(renderHtml(two, c), /<div class="vs"><div class="box">\s*<p class="topic">Picked/, 'featured wins over an override');
-  assert.ok(renderHtml(two, c).includes('Redis 인메모리 캐시 제안'), 'non-share featured box falls back to ai_proposed when ai_quote is absent');
+  assert.match(renderCard(two, c), /<div class="vs"><div class="box">\s*<p class="topic">Picked/, 'featured wins over an override');
+  assert.ok(renderCard(two, c).includes('Redis 인메모리 캐시 제안'), 'non-share featured box falls back to ai_proposed when ai_quote is absent');
   const one = d.projects[0].decisions[0];
-  const keyed = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...one, key: true, featured: true }, { ...one, key: true }, one] }] }, c);
-  assert.deepEqual([...keyed.matchAll(/<details( open)?>/g)].map((m) => Boolean(m[1])), [false, true, false], 'a key decision starts open, unless the top of the page already shows it');
-  assert.ok(!keyed.includes('핵심'), 'importance is shown, not labelled');
-  assert.ok(html.includes('<line class="base"'), 'waveform includes a baseline hairline');
+  const both = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...one, key: true }, { ...one, topic: 'Took', followed: true }] }] }, c);
+  assert.ok(both.includes('<small>AI를 따름</small><b>1</b>') && both.includes('<small>내가 정함</small><b>1</b>') && both.includes('style="width:50%"'), 'the top splits who decided, in numbers and a bar');
+  assert.deepEqual([...both.matchAll(/<li class="by-(ai|me)">/g)].map((m) => m[1]), ['me', 'ai'], 'each row says who decided');
+  assert.ok(both.includes('<span class="ai"><i>AI</i>Redis 인메모리 캐시 제안</span>') && both.includes('<span class="ai"><i>AI</i>“I suggest Redis”</span>'), 'a row shows the AI side: the summary, or the exact recommendation that was followed');
+  assert.ok(!both.includes('<details open') && !both.includes('핵심'), 'rows start closed and nothing is labelled important');
+  const plain = renderHtml({ ...d, projects: [{ ...d.projects[0], decisions: [{ ...one, ai_proposed: undefined, ai_quote: undefined, type: 'direction' }] }] }, c);
+  assert.ok(plain.includes('<span class="ai"><i>AI</i>—</span>'), 'a dash where the AI proposed nothing');
+  assert.ok(renderCard(d, c).includes('<line class="base"'), 'waveform includes a baseline hairline');
   assert.ok(!/(src|href)=["']?https?:/.test(html), 'no external requests');
   const shared = renderHtml(d, c, { share: true });
   assert.ok(!shared.includes('&lt;script&gt;') && !shared.includes('src/cache.py') && !shared.includes('I suggest Redis') && !shared.includes('Redis 인메모리 캐시 제안'));
@@ -328,7 +336,7 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
   assert.ok(md.includes('### Cache | Storage *(2') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
   assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
   assert.ok(md.includes('1 decision, 2 quotes checked against the logs'));
-  assert.ok(md.includes('| Date | Topic | Decision | Outcome |') && !/Override|Summary|Key Decisions|All Decisions/.test(md), 'no type labels or stock headings');
+  assert.ok(md.includes('| Date | Topic | AI | Me | Outcome |') && md.includes('| Use Redis in memory | **Use SQLite \\| local file** |') && !/Override|Summary|Key Decisions|All Decisions/.test(md), 'no type labels or stock headings');
   const sharedMd = renderMarkdown(d, c, { share: true });
   assert.ok(!sharedMd.includes('I suggest Redis') && !sharedMd.includes('Use Redis in memory') && !sharedMd.includes('아니, SQLite로 해') && !sharedMd.includes('src/cache.py'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-md-'));
@@ -362,9 +370,9 @@ test('readability invariants: WCAG contrast ratios, mobile overflow guards, and 
     assert.ok(contrast(t.dim, t.panel) >= 4.5, `${name} dim >= 4.5:1 on panel`);
     assert.ok(contrast(t.faint, t.bg) >= 3.0, `${name} faint >= 3.0:1 for large headline text`);
   }
-  assert.ok(html.includes('.hero>*{min-width:0}') && html.includes('.claim span{white-space:normal}'), 'mobile overflow guards present');
+  assert.ok(html.includes('.hero>*{min-width:0}') && html.includes('summary{grid-template-columns:1fr 18px'), 'mobile overflow guards present');
   assert.ok(html.includes('summary:focus-visible'), 'keyboard focus styles present');
-  assert.ok(html.includes('padding:2px 24px 16px 106px') && html.includes('.line{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'expanded details align cleanly');
+  assert.ok(html.includes('padding:2px 24px 16px 268px') && html.includes('.line{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'expanded details align cleanly');
 });
 
 
@@ -627,20 +635,16 @@ test('show prints the first files a message led to and counts the rest, so pages
   assert.equal(readExtract(out).sessions[0].moments[0].files.length, 12, 'the session file keeps all of them');
 });
 
-test('the waveform labels its own rows and each decision mark leads to that decision', () => {
+test('the card waveform labels its own rows and marks the decisions the user made', () => {
   const c = extract(fixture(), { agents: ['claude'] });
   const ms = c.sessions[0].moments;
   const dec = (topic, m) => ({ topic, type: 'direction', decided: 'x', quote: m.text, moments: [m.id] });
   const d = { lang: 'ko', projects: [{ name: 'app', decisions: [dec('A & B', ms[2]), dec('Second', ms[3])] }] };
-  for (const page of [renderHtml(d, c), renderCard(d, c)]) {
-    const fig = page.match(/<figure class="wave">[\s\S]*?<\/figure>/)[0];
-    assert.ok(fig.includes('<span>AI</span>') && fig.includes('<span>나</span>'));
-    assert.ok(!fig.includes('figcaption'), 'no sentence explains the picture');
-  }
-  const html = renderHtml(d, c);
-  const links = [...html.matchAll(/<a href="#([^"]+)"[^>]*><title>([^<]+)<\/title>/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links.map((l) => l[1]), ['A &amp; B', 'Second']);
-  for (const [id, topic] of links) assert.match(html, new RegExp(`<b>${topic}</b>[^\\n]*\\n\\s*<div class="more" id="${id}"`));
+  d.projects[0].decisions.push({ ...dec('Took', ms[1]), followed: true });
+  const fig = renderCard(d, c).match(/<figure class="wave">[\s\S]*?<\/figure>/)[0];
+  assert.ok(fig.includes('<span>AI</span>') && fig.includes('<span>나</span>'));
+  assert.ok(!fig.includes('figcaption'), 'no sentence explains the picture');
+  assert.equal(fig.split('class="d"').length - 1, 2, 'only the decisions the user made are marked on the user row');
   assert.ok(!renderCard(d, c).includes('<a '), 'the card is a picture, so it has no links');
 });
 
@@ -664,7 +668,7 @@ test('a decision is shown by its words, not by a type label or an agent name', (
   const dec = (type) => ({ topic: 't', type, decided: 'x', quote: m.text, ai_quote: m.before, moments: [m.id] });
   const d = { lang: 'ko', projects: [{ name: 'app', decisions: ['override', 'correction', 'direction'].map(dec) }] };
   for (const page of [renderHtml(d, c), renderCard(d, c), renderMarkdown(d, c)]) {
-    assert.ok(page.includes('내가 내린 결정 3개'));
+    assert.ok(/내가 내린 결정 3개|내가 정함<\/small><b>3<\/b>/.test(page));
     assert.ok(!/뒤집음|바로잡음|방향|override|correction|<input|에이전트/.test(page));
     assert.equal(page.split('Claude Code').length, 2, 'the agent is named once');
   }

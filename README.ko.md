@@ -28,7 +28,7 @@ npx github:keemgdeok/you-decided demo
 
 프로젝트의 `.you-decided/` 폴더에 생기고, git에는 올라가지 않습니다.
 
-- `report.html`: 결정마다 AI가 한 말, 내가 한 말, 결과
+- `report.html`: 내가 정한 결정과 AI를 따른 결정의 개수, 그리고 결정마다 AI가 한 말과 내가 한 말을 나란히
 - `card.png`: 결정 하나를 담은 이미지 (Chrome, Chromium, Edge 중 하나 필요)
 - `decisions.json`: 위 두 파일의 데이터, 직접 고쳐도 됨
 
