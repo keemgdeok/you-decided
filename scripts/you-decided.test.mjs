@@ -769,3 +769,58 @@ test('logs that cannot be read are reported, never skipped in silence', () => {
   const out = execFileSync(process.execPath, [cli, 'extract', '--all', '--home', home, '--out', path.join(home, 'out')], { encoding: 'utf8' });
   assert.match(out, /warning: 2 log files could not be read/);
 });
+
+test('redaction keeps type names and plain status words after token, key or password (#14)', () => {
+  for (const s of ['token: string', 'key: number', 'apiKey: Optional[str]', 'the token is expired', 'password is wrong', 'the key is missing'])
+    assert.equal(redact(s), s, `${s} stays`);
+  assert.equal(redact('my password is opensesame'), 'my password is [redacted]', 'a real password in plain words is still hidden');
+  assert.equal(redact('api_key=sk_live_abcdef123456'), 'api_key=[redacted]');
+});
+
+test('a short last reply keeps the recommendation the agent made earlier in the same turn (#15)', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-turn-'));
+  const advice = 'I recommend keeping one Kafka per consumer group, because a group cannot rebalance across two clusters. Splitting one group over both would need our own coordinator.';
+  put(path.join(home, '.claude/projects/p1/s1.jsonl'), [
+    ai([{ type: 'text', text: 'Looking at the consumer code.' }]),
+    u([{ type: 'tool_result', tool_use_id: 'r0', content: 'ok' }]),
+    ai([{ type: 'text', text: advice }, { type: 'tool_use', id: 'r1', name: 'Bash', input: { command: 'npm test' } }]),
+    u([{ type: 'tool_result', tool_use_id: 'r1', content: 'ok' }]),
+    ai([{ type: 'text', text: 'Done.' }]),
+    u('ok, go with that'),
+    u('and keep the old name'),
+    ai([{ type: 'text', text: 'Renamed. Anything else?' }]),
+    u('no'),
+  ]);
+  const [m1, m2, m3] = extract(home, { agents: ['claude'] }).sessions[0].moments;
+  assert.ok(m1.before.includes(advice) && m1.before.endsWith('Done.'), 'the advice and the closing line are both kept');
+  assert.ok(m2.before.includes(advice), 'a second prompt in a row sees the same turn');
+  assert.equal(m3.before, 'Renamed. Anything else?', 'a new turn starts fresh');
+});
+
+test('long featured quotes are clamped so the card keeps its waveform and footer (#16)', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const m = c.sessions[0].moments[0];
+  const d = { lang: 'en', projects: [{ name: 'app', decisions: [{ topic: 't', type: 'override', decided: 'x', quote: m.text, ai_quote: m.before, outcome: 'y'.repeat(600), moments: [m.id] }] }] };
+  const card = renderCard(d, c);
+  for (const sel of ['.vl.ai .v', '.vl.me .v', '.vl.out .v']) assert.match(card, new RegExp(sel.replace(/\./g, '\\.') + '\\{[^}]*-webkit-line-clamp:\\d'), `${sel} is clamped`);
+});
+
+test('render reads only the sessions it was given (#17)', () => {
+  const home = fixture();
+  const all = extract(home);
+  const only = new Set(all.sessions.filter((s) => s.agent === 'claude').map((s) => `${s.agent}:${s.session}`));
+  const some = extract(home, { only });
+  assert.deepEqual(some.sessions.map((s) => s.agent), ['claude'], 'codex and antigravity logs are skipped');
+  assert.deepEqual(some.sessions[0].moments, all.sessions.find((s) => s.agent === 'claude').moments);
+});
+
+test('the card waveform has no link code, and --home shortens paths under it (#18)', async () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const m = c.sessions[0].moments[0];
+  const card = renderCard({ lang: 'en', projects: [{ name: 'app', decisions: [{ topic: 't', type: 'override', decided: 'x', quote: m.text, moments: [m.id] }] }] }, c);
+  assert.ok(!card.includes('.wave a') && !card.includes('class="hit"') && card.includes('role="img"'));
+  const { setHome } = await import('./lib/text.mjs');
+  setHome('/home/someone');
+  try { assert.equal(redact('see /home/someone/app/x.js'), 'see ~/app/x.js'); } finally { setHome(os.homedir()); }
+  assert.equal(redact(`see ${os.homedir()}/x`), 'see ~/x');
+});

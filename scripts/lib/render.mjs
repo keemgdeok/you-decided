@@ -38,7 +38,7 @@ const BASE_CSS = `:root{--bg:#f6f5f2;--panel:#fff;--ink:#16181c;--dim:#575c66;--
 .box{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;align-items:baseline}.box .topic{grid-column:1/-1}.box>*{min-width:0}
 .vl{display:contents}.vl>span{padding:5px 0;min-width:0}.vl>span:first-child{color:var(--dim);font-size:13px;white-space:nowrap}
 .vl.ai .v,.vl.out .v{color:var(--dim)}.vl.me .v{font-weight:600}
-.wave{margin:0;display:grid;grid-template:74fr 26fr/auto 1fr;column-gap:14px;height:72px;color:var(--dim);font-size:13px;line-height:1}.wave span:first-child{align-self:end;padding-bottom:3px}.wave span:last-child{color:var(--ink);padding-top:3px}.wave svg{grid-area:1/2/3/3;display:block;width:100%;height:100%;min-height:0}.wave .hit{fill:transparent}.wave a:hover .hit,.wave a:focus-visible .hit{fill:color-mix(in srgb,var(--ink) 14%,transparent)}.wave a{outline:none}.wave .base{stroke:var(--line);stroke-width:1}.wave .a{fill:var(--faint);opacity:.6}.wave .m{fill:var(--faint)}.wave .d{fill:var(--ink)}
+.wave{margin:0;display:grid;grid-template:74fr 26fr/auto 1fr;column-gap:14px;height:72px;color:var(--dim);font-size:13px;line-height:1}.wave span:first-child{align-self:end;padding-bottom:3px}.wave span:last-child{color:var(--ink);padding-top:3px}.wave svg{grid-area:1/2/3/3;display:block;width:100%;height:100%;min-height:0}.wave .base{stroke:var(--line);stroke-width:1}.wave .a{fill:var(--faint);opacity:.6}.wave .m{fill:var(--faint)}.wave .d{fill:var(--ink)}
 .mono,code.i{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}code.i{font-size:.9em;white-space:normal;word-break:normal}`;
 
 const txt = (v) => esc(v).split(/`([^`\n]+)`/).map((x, i) => (i % 2 ? `<code class="i">${x}</code>` : x.replace(/(?<!\s)\*\*|\*\*(?!\s)/g, ''))).join('');
@@ -60,7 +60,7 @@ function counts(s, L) {
 <div class="bar"><span style="width:${s.all.length ? Math.round((100 * followed) / s.all.length) : 0}%"></span></div>`;
 }
 
-function pieces(s, L, share, anchors) {
+function pieces(s, L, share) {
   const stats = s.facts.map(([k, n]) => [n, L.noun(k, n)]);
   const f = s.featured?.d;
   const vs = !f ? '' : `<div class="vs"><div class="box">
@@ -70,11 +70,11 @@ function pieces(s, L, share, anchors) {
   <div class="vl me"><span>${esc(L.me)}</span><span class="v">${!share && f.quote ? `“${txt(f.quote)}”` : txt(tidy(f.decided))}</span></div>
   ${f.outcome ? `<div class="vl out"><span>${esc(L.outcome)}</span><span class="v">${txt(tidy(f.outcome))}</span></div>` : ''}
 </div></div>`;
-  return { vs, wave: wave(s, L, [...stats, [s.all.length, L.noun('decision', s.all.length)]], anchors) };
+  return { vs, wave: wave(s, L, [...stats, [s.all.length, L.noun('decision', s.all.length)]]) };
 }
 
 // Bars are what the AI wrote, short ticks the user's messages, tall ticks their decisions.
-function wave(s, L, stats, anchors, bins = 120) {
+function wave(s, L, stats, bins = 120) {
   const picked = new Map(s.mine.flatMap(({ d }) => (d.moments ?? []).slice(0, 1).map((id) => [id, d])));
   const ms = [...s.moments.values()].sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
   if (!ms.some((m) => m.ai_chars)) return '';
@@ -92,11 +92,10 @@ function wave(s, L, stats, anchors, bins = 120) {
     const x = (i * w + (w - bw) / 2).toFixed(1);
     const tx = (i * w + (w - tw) / 2).toFixed(1);
     const h = c.out ? Math.max(2, (Math.sqrt(c.out) / top) * 70) : 0;
-    const marks = `${h ? `<rect class="a" x="${x}" y="${(72 - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1"/>` : ''}<rect class="${c.d ? 'd' : 'm'}" x="${tx}" y="76" width="${tw.toFixed(1)}" height="${c.d ? 22 : 6}" rx="0.5"/>`;
-    return c.d && anchors ? `<a href="#${anchors.get(c.d)}"><title>${esc(tidy(c.d.topic))}</title><rect class="hit" x="${(i * w).toFixed(1)}" y="0" width="${w.toFixed(1)}" height="100"/>${marks}</a>` : marks;
+    return `${h ? `<rect class="a" x="${x}" y="${(72 - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1"/>` : ''}<rect class="${c.d ? 'd' : 'm'}" x="${tx}" y="76" width="${tw.toFixed(1)}" height="${c.d ? 22 : 6}" rx="0.5"/>`;
   }).join('');
   const said = stats.map(([k, word]) => L.tag(k, word)).join(', ');
-  return `<figure class="wave"><span>AI</span><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="${anchors ? 'group' : 'img'}" aria-label="${esc(said)}"><line class="base" x1="0" y1="74" x2="1000" y2="74"/>${bars}</svg><span>${esc(L.me)}</span></figure>`;
+  return `<figure class="wave"><span>AI</span><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${esc(said)}"><line class="base" x1="0" y1="74" x2="1000" y2="74"/>${bars}</svg><span>${esc(L.me)}</span></figure>`;
 }
 
 export function renderHtml(decisions, candidates, { share = false } = {}) {
@@ -176,6 +175,7 @@ html,body{width:1200px;height:630px;overflow:hidden}
 .top{grid-column:1/-1;font-size:16px}.left{align-self:center}.left .sub{margin:0 0 22px;font-size:17px;text-align:left}
 .left .split{grid-template-columns:auto 56px auto;justify-content:start;margin-bottom:16px}.left .split .l{text-align:left}.left .split small{font-size:17px}.left .split b{font-size:88px}.left .bar{height:12px;border-radius:6px}
 .vs{align-self:center;font-size:18px}.box{column-gap:24px}.vl>span:first-child{font-size:14px}.vl.me .v{font-size:23px;line-height:1.35}
+.vl .v{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;padding:0;margin:5px 0}.vl.ai .v{-webkit-line-clamp:3}.vl.me .v{-webkit-line-clamp:4}.vl.out .v{-webkit-line-clamp:2}
 .card>.wave{grid-column:1/-1;margin:8px 0 14px}.card>.wave{height:64px;font-size:14px}
 .foot{grid-column:1/-1;display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
 .foot span+span{margin-left:16px}

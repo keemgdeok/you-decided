@@ -161,13 +161,17 @@ const isHuman = (e) => !e.isMeta && (!e.origin?.kind || e.origin.kind === 'human
 const asked = (questions) => questions.map((q) => [q?.question, ...(q?.options ?? []).map((o) => `- ${o?.label}${o?.description ? `: ${o.description}` : ''}`)].join('\n')).join('\n\n');
 const answersIn = (t) => [...t.matchAll(/"[^"]*"="([^"]*)"/g)].map((m) => m[1]);
 
-export function readClaude(home) {
+export function readClaude(home, only) {
   const out = [];
   const root = path.join(home, '.claude', 'projects');
   for (const p of ls(root).filter((d) => d.isDirectory())) {
     for (const f of ls(path.join(root, p.name)).filter((d) => d.name.endsWith('.jsonl'))) {
       const s = newSession('claude', f.name.replace(/\.jsonl$/, ''));
-      let lastText = '';
+      if (only && !only.has(`claude:${s.session}`)) continue;
+      // The agent's text since the user last spoke. A short closing line like "Done." keeps the advice before it.
+      let turn = [], spoke = false;
+      const lastText = () => { let out = ''; for (let i = turn.length - 1; i >= 0 && out.length < 400; i--) out = out ? `${turn[i]}\n\n${out}` : turn[i]; return out; };
+      const say = (ts, kind, text) => { addMoment(s, ts, kind, text, lastText()); spoke = true; };
       const tools = {}, questions = {};
       for (const e of jsonl(path.join(root, p.name, f.name))) {
         if (e.isSidechain) continue;
@@ -176,12 +180,12 @@ export function readClaude(home) {
         const a = e.attachment;
         if (e.type === 'attachment' && a?.type === 'queued_command' && a.commandMode === 'prompt' && isHuman(a)) {
           const said = spoken(textOf(a.prompt));
-          if (said) addMoment(s, e.timestamp, 'prompt', said, lastText);
+          if (said) say(e.timestamp, 'prompt', said);
           continue;
         }
         if (e.type === 'assistant' && Array.isArray(c)) {
           for (const b of c) {
-            if (b.type === 'text' && b.text?.trim()) { lastText = b.text; wrote(s, b.text); }
+            if (b.type === 'text' && b.text?.trim()) { if (spoke) { turn = []; spoke = false; } turn.push(b.text); wrote(s, b.text); }
             if (b.type !== 'tool_use') continue;
             const i = b.input ?? {};
             if (b.name === 'Edit') {
@@ -207,7 +211,7 @@ export function readClaude(home) {
         const human = !e.isCompactSummary && isHuman(e);
         if (Array.isArray(c) && human && !c.some((b) => b.type === 'tool_result')) {
           const said = c.filter((b) => b.type === 'text').map((b) => spoken(b.text)).filter((t) => t && !/^\[Request interrupted/.test(t)).join('\n');
-          if (said) { addMoment(s, e.timestamp, 'prompt', said, lastText); continue; }
+          if (said) { say(e.timestamp, 'prompt', said); continue; }
         }
         if (Array.isArray(c)) {
           for (const b of c) {
@@ -218,13 +222,13 @@ export function readClaude(home) {
             } else if (!b.is_error && questions[b.tool_use_id]) {
               const said = Object.values(e.toolUseResult?.answers ?? answersIn(t)).join('\n');
               if (said) addMoment(s, e.timestamp, 'choice', said, questions[b.tool_use_id]);
-            } else if (/^\[Request interrupted by user/.test(t) && s.moments.at(-1)?.kind !== 'reject') addMoment(s, e.timestamp, 'interrupt', '', lastText);
+            } else if (/^\[Request interrupted by user/.test(t) && s.moments.at(-1)?.kind !== 'reject') say(e.timestamp, 'interrupt', '');
           }
           continue;
         }
         if (typeof c !== 'string' || !human) continue;
-        if (/^\[Request interrupted by user/.test(c)) addMoment(s, e.timestamp, 'interrupt', '', lastText);
-        else if (spoken(c)) addMoment(s, e.timestamp, 'prompt', spoken(c), lastText);
+        if (/^\[Request interrupted by user/.test(c)) say(e.timestamp, 'interrupt', '');
+        else if (spoken(c)) say(e.timestamp, 'prompt', spoken(c));
       }
       if (s.moments.length) out.push(finish(s));
     }
@@ -236,7 +240,7 @@ const codexLog = /\.jsonl(\.zst)?$/;
 const codexRequest = (m) => spoken(m.split(/^## My request(?: for Codex)?:\s*$/m).at(-1));
 const inTag = (text, tag) => text.match(new RegExp(`^\\s*<${tag}[^>]*>\\s*([\\s\\S]*?)\\s*</${tag}>`))?.[1];
 const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
-export function readCodex(home) {
+export function readCodex(home, only) {
   const sessions = new Map();
   for (const sub of ['sessions', 'archived_sessions']) {
     const root = path.join(home, '.codex', sub);
@@ -245,6 +249,7 @@ export function readCodex(home) {
     for (const f of all.map(String).filter((x) => codexLog.test(x)).sort()) {
       const file = path.join(root, f);
       const s = newSession('codex', path.basename(f).replace(codexLog, '').slice(-36));
+      if (only && !only.has(`codex:${s.session}`)) continue;
       const events = [...jsonl(file)];
       if (events.find((e) => e.type === 'session_meta')?.payload?.source?.subagent) continue;
       // Newer logs repeat a tool call as an item with the same id. Take each once: the call, or the item when there is no such call.
@@ -310,13 +315,14 @@ export function readCodex(home) {
   return [...sessions.values()];
 }
 
-export function readAntigravity(home) {
+export function readAntigravity(home, only) {
   const out = [];
   const gem = path.join(home, '.gemini');
   for (const app of ls(gem).filter((d) => d.isDirectory() && /^antigravity(-cli|-ide)?$/.test(d.name))) {
     const brain = path.join(gem, app.name, 'brain');
     for (const b of ls(brain).filter((d) => d.isDirectory())) {
       const s = newSession('antigravity', b.name);
+      if (only && !only.has(`antigravity:${s.session}`)) continue;
       let lastText = '';
       for (const e of jsonl(path.join(brain, b.name, '.system_generated', 'logs', 'transcript.jsonl'))) {
         if (e.type === 'USER_INPUT' && e.source === 'USER_EXPLICIT' && typeof e.content === 'string') {
@@ -365,9 +371,9 @@ export function readAntigravity(home) {
 
 export const READERS = { claude: readClaude, codex: readCodex, antigravity: readAntigravity };
 
-export function extract(home, { agents = Object.keys(READERS), project, since, within } = {}) {
+export function extract(home, { agents = Object.keys(READERS), project, since, within, only } = {}) {
   unread.clear();
-  let sessions = agents.flatMap((a) => READERS[a](home));
+  let sessions = agents.flatMap((a) => READERS[a](home, only));
   if (within) sessions = sessions.filter((s) => s.paths.some((p) => p === within || p.startsWith(within + path.sep)));
   if (since) sessions = sessions.map((s) => ({ ...s, moments: s.moments.filter((m) => m.ts >= since) })).filter((s) => s.moments.length);
   if (project) {
