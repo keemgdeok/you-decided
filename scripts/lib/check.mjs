@@ -23,7 +23,7 @@ export function check(decisions, candidates) {
     (p.decisions ?? []).forEach((d, di) => {
       const at = `${p.name ?? pi} / decisions[${di}]`;
       if (!isObj(d)) { errors.push(`${at} must be an object`); return; }
-      for (const k of ['topic', 'type', 'decided', 'moments']) {
+      for (const k of ['topic', ...(d.followed ? [] : ['type']), 'decided', 'moments']) {
         const missing = !d[k] || (Array.isArray(d[k]) ? !d[k].length : typeof d[k] === 'string' && !norm(d[k]));
         if (missing) errors.push(`${at}: "${k}" is missing`);
       }
@@ -46,7 +46,8 @@ export function check(decisions, candidates) {
         errors.push(`${at}: quote is too short: "${q}": copy at least ${MIN_QUOTE} characters, or the whole message`);
       }
       if (!aq) {
-        if (d.type === 'override') errors.push(`${at}: "ai_quote" is missing: an override must quote what the agent recommended, from a moment's "before"`);
+        if (d.followed) errors.push(`${at}: "ai_quote" is missing: a followed decision must quote what the agent recommended, from a moment's "before"`);
+        else if (d.type === 'override') errors.push(`${at}: "ai_quote" is missing: an override must quote what the agent recommended, from a moment's "before"`);
         else if (d.ai_quote != null && d.ai_quote !== '') errors.push(`${at}: "ai_quote" is empty`);
       } else if (!own.some((m) => norm(m.before).includes(aq))) {
         errors.push(`${at}: ai_quote is not the agent's exact words before its moments: "${String(d.ai_quote).slice(0, 60)}"`);

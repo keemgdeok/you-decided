@@ -238,9 +238,9 @@
   {
    "id": "cdemo0001-3f4",
    "ts": "2026-11-03T10:11:00Z",
-   "kind": "prompt",
-   "text": "ok, next",
-   "before": "",
+   "kind": "choice",
+   "text": "JSON error with a retry hint (Recommended)",
+   "before": "What should a 429 response return?\n- JSON error with a retry hint (Recommended): {\"error\": \"rate_limited\", \"retry_after\": 30}\n- Empty body: the smallest response, clients read only the status",
    "files": [],
    "commits": [],
    "ai_chars": 6908,
