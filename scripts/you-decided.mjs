@@ -5,9 +5,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { redact } from './lib/text.mjs';
+import { redact, setHome } from './lib/text.mjs';
 import { READERS, extract, gitRoot } from './lib/readers.mjs';
-import { safeSlug, prepareOut, writeExtract, showNew, render } from './lib/output.mjs';
+import { safeSlug, prepareOut, writeExtract, readExtract, showNew, render } from './lib/output.mjs';
 
 export { redact, esc } from './lib/text.mjs';
 export * from './lib/readers.mjs';
@@ -75,6 +75,7 @@ function open(file) {
 
 function main() {
   const a = parseArgs(process.argv.slice(2));
+  setHome(a.home);
   if (a.cmd === 'help') {
     console.log(USAGE);
     return;
@@ -100,7 +101,7 @@ function main() {
   } else if (a.cmd === 'show') {
     console.log(showNew(a.out, a));
   } else if (a.cmd === 'render') {
-    const { html, card, markdown, unverified } = render(a.out, a.out, { share: a.share, md: a.md, raw: extract(a.home) });
+    const { html, card, markdown, unverified } = render(a.out, a.out, { share: a.share, md: a.md, raw: extract(a.home, { only: new Set(readExtract(a.out).sessions.map((s) => `${s.agent}:${s.session}`)) }) });
     console.log([`report: ${html}`, `card:   ${card}`, markdown && `md:     ${markdown}`,
       unverified && `note:   ${unverified} cited moment(s) come from logs that are gone, so they were checked against the saved copy`].filter(Boolean).join('\n'));
     if (a.open) open(html);
