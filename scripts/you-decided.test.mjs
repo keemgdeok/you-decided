@@ -332,7 +332,7 @@ test('markdown export: clean GFM table, key decisions, pipe escaping, and share 
     }],
   };
   const md = renderMarkdown(d, c);
-  assert.ok(md.includes('# You Decided') && md.includes('> **AI wrote 2 lines, I made 1 decision**'));
+  assert.ok(md.includes('# You Decided\n\n> **Followed the AI 0, Decided myself 1**\n> AI wrote 2 lines, ') && !md.includes('I made'), 'the two counts lead, as in the report and the card');
   assert.ok(md.includes('### Cache | Storage *(2') && md.includes('I suggest Redis for the cache.') && md.includes('`src/cache.py`'));
   assert.ok(md.includes('Cache \\| Storage') && md.includes('Use SQLite \\| local file'), 'pipes inside table cells are escaped');
   assert.ok(md.includes('1 decision, 2 quotes checked against the logs'));
@@ -681,7 +681,7 @@ test('a decision is shown by its words, not by a type label or an agent name', (
   const dec = (type) => ({ topic: 't', type, decided: 'x', quote: m.text, ai_quote: m.before, moments: [m.id] });
   const d = { lang: 'ko', projects: [{ name: 'app', decisions: ['override', 'correction', 'direction'].map(dec) }] };
   for (const page of [renderHtml(d, c), renderCard(d, c), renderMarkdown(d, c)]) {
-    assert.ok(/내가 내린 결정 3개|내가 정함<\/small><b>3<\/b>/.test(page));
+    assert.ok(/내가 정함<\/small><b>3<\/b>|내가 정함 3\*\*/.test(page));
     assert.ok(!/뒤집음|바로잡음|방향|override|correction|<input|에이전트/.test(page));
     assert.equal(page.split('Claude Code').length, 2, 'the agent is named once');
   }
