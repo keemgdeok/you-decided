@@ -38,7 +38,7 @@ const readJson = (file, what) => {
   try { text = fs.readFileSync(file, 'utf8'); } catch { throw new Error(what); }
   try { return JSON.parse(text); } catch (e) { throw new Error(`${path.basename(file)} is not valid JSON: ${e.message}`); }
 };
-export const safeSlug = (s) => String(s ?? 'session').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'session';
+export const safeSlug = (s) => (String(s ?? 'session').replace(/[^A-Za-z0-9_-]+/g, '_').match(/[^_](?:.*[^_])?/)?.[0] ?? '').slice(0, 64) || 'session';
 const sessionFile = (s) => `${s.agent}-${safeSlug(s.session)}.json`;
 
 function newSince(s, cited) {
