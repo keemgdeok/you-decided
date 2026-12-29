@@ -1,0 +1,40 @@
+{
+  "name": "you-decided",
+  "version": "0.2.0",
+  "description": "AI wrote the code. Who made the calls? A decision log from your Claude Code, Codex and Antigravity sessions.",
+  "type": "module",
+  "bin": {
+    "you-decided": "scripts/you-decided.mjs"
+  },
+  "files": [
+    "scripts/you-decided.mjs",
+    "scripts/lib",
+    "docs/demo.png",
+    "SKILL.md",
+    "README.md",
+    "README.ko.md",
+    "examples/demo",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test scripts/you-decided.test.mjs"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "antigravity",
+    "decision-log",
+    "coding-agent",
+    "ai-coding",
+    "developer-tools"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://github.com/keemgdeok/you-decided",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keemgdeok/you-decided.git"
+  },
+  "license": "MIT"
+}

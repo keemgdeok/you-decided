@@ -1,0 +1,15 @@
+{
+  "generated": "2026-11-03T11:00:00Z",
+  "sessions": [
+    {
+      "file": "sessions/claude-demo0001.json",
+      "agent": "claude",
+      "project": "shortlink-api",
+      "started": "2026-11-03T09:12:00Z",
+      "ended": "2026-11-03T10:43:00Z",
+      "moments": 49,
+      "chars": 11733,
+      "covered": true
+    }
+  ]
+}
