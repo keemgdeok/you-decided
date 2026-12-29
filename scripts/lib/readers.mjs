@@ -98,8 +98,8 @@ function touch(s, file, guessed = false) {
   const rel = s.cwd && file.startsWith(s.cwd + path.sep) ? path.relative(s.cwd, file) : redact(file);
   if (!m.files.includes(rel)) m.files.push(rel);
 }
-const COMMIT = /(?:^|&&|\|\||;|\n)\s*(?:\w+=\S+\s+)*git\s+(?:-C\s+\S+\s+)?commit\b/;
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g;
+const COMMIT = /(?:^|&&|\|\||;|\n)[^\S\n]*(?:\w+=\S+\s+)*git\s+(?:-C\s+\S+\s+)?commit\b/;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\s|$)/g;
 const unquote = (x) => x.replace(/^(['"])(.*)\1$/, '$2');
 
 export function shellEffects(cmd, base) {

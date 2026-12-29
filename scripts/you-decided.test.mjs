@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { safeSlug } from './lib/output.mjs';
 import { extract, check, renderHtml, redact, writeExtract, readExtract, render, renderCard, shellEffects, showNew, keepOutOfGit, changedLines, browserCandidates, renderMarkdown, parseArgs, prepareOut } from './you-decided.mjs';
 
 const put = (file, rows) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); };
@@ -409,11 +410,11 @@ test('output folder: never deletes or exposes files it did not write', () => {
 
 test('privacy: common provider tokens are masked', () => {
   const tokens = {
-    google: 'AIzaSyD3x9QbF0kLmN2pRsT4uVwXyZ012345678',
+    google: 'AIza' + 'SyD3x9QbF0kLmN2pRsT4uVwXyZ012345678',
     stripe: 'sk_live_' + 'a1'.repeat(12),
     stripeTest: 'rk_test_51Habcdefghijklmnop',
     stripeWebhook: 'whsec_1234567890abcdefghijkl',
-    awsSts: 'ASIAIOSFODNN7EXAMPLE',
+    awsSts: 'ASIA' + 'IOSFODNN7EXAMPLE',
     npm: 'npm_abcdefghijklmnopqrstuvwxyz0123456789',
     gitlab: 'glpat-abcdefghij1234567890',
     hf: 'hf_abcdefghijklmnopqrstuvwxyz0123',
@@ -801,7 +802,7 @@ test('long featured quotes are clamped so the card keeps its waveform and footer
   const m = c.sessions[0].moments[0];
   const d = { lang: 'en', projects: [{ name: 'app', decisions: [{ topic: 't', type: 'override', decided: 'x', quote: m.text, ai_quote: m.before, outcome: 'y'.repeat(600), moments: [m.id] }] }] };
   const card = renderCard(d, c);
-  for (const sel of ['.vl.ai .v', '.vl.me .v', '.vl.out .v']) assert.match(card, new RegExp(sel.replace(/\./g, '\\.') + '\\{[^}]*-webkit-line-clamp:\\d'), `${sel} is clamped`);
+  for (const row of ['ai', 'me', 'out']) assert.match(card, new RegExp(`\\.vl\\.${row} \\.v\\{[^}]*-webkit-line-clamp:\\d`), `${row} is clamped`);
 });
 
 test('render reads only the sessions it was given (#17)', () => {
@@ -851,4 +852,26 @@ test('the card shows a translated quote in the report language, without quote ma
   assert.ok(card({}).includes('“아니, SQLite로 해”'), 'without a translation the exact words stay');
   const en = card({ quote_translation: 'No, use SQLite.', ai_quote_translation: 'Redis, I suggest' });
   assert.ok(en.includes('>No, use SQLite</span>') && en.includes('>Redis, I suggest</span>') && !en.includes('SQLite로'));
+});
+
+test('markdown tables: a backslash before a pipe cannot open a new column', () => {
+  const c = extract(fixture(), { agents: ['claude'] });
+  const d = { lang: 'en', projects: [{ name: 'app', decisions: [{ topic: 'a\\|b', type: 'direction', decided: 'x', moments: [c.sessions[0].moments[0].id] }] }] };
+  assert.ok(renderMarkdown(d, c).includes('| a\\\\\\|b |'));
+});
+
+test('long runs of one character do not slow the text helpers down', () => {
+  const n = 50000;
+  const quick = (name, f) => {
+    const t = performance.now();
+    f();
+    assert.ok(performance.now() - t < 1000, `${name} took ${Math.round(performance.now() - t)} ms`);
+  };
+  const c = extract(fixture(), { agents: ['claude'] });
+  const d = { lang: 'en', projects: [{ name: 'app', decisions: [{ topic: `a${' '.repeat(n)}b`, type: 'direction', decided: 'x', moments: [c.sessions[0].moments[0].id] }] }] };
+  quick('shellEffects', () => shellEffects(`cat <<EOF\n${'\n'.repeat(n)}x`, '/p'));
+  quick('safeSlug', () => safeSlug(`a${'_'.repeat(n)}b`));
+  quick('renderMarkdown', () => renderMarkdown(d, c));
+  assert.equal(safeSlug('__a__b__'), 'a__b');
+  assert.equal(safeSlug('___'), 'session');
 });

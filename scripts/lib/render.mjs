@@ -2,7 +2,7 @@ import { esc, norm } from './text.mjs';
 import { AGENT_NAMES, LABELS } from './labels.mjs';
 
 const REPO = 'github.com/keemgdeok/you-decided';
-const tidy = (t) => String(t ?? '').trim().replace(/\s*[.。]$/, '');
+const tidy = (t) => String(t ?? '').trim().replace(/[.。]$/, '').trimEnd();
 
 const TYPE_RANK = ['override', 'correction', 'challenge', 'stop', 'rejection', 'scope', 'direction', 'approval'];
 
@@ -184,7 +184,7 @@ ${wv}
 </div></body></html>`;
 }
 
-const mdCell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+const mdCell = (s) => String(s ?? '').replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ').trim();
 
 export function renderMarkdown(decisions, candidates, { share = false } = {}) {
   const lang = decisions.lang ?? 'en';
